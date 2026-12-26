@@ -20,6 +20,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+# IndicTrans2 pre- and post-processing (M7). After installing, re-pin
+# transformers==4.57.6 in case this pulls a different version.
+lang = ["IndicTransToolkit"]
 
 [tool.setuptools.packages.find]
 include = ["pramaan*"]
