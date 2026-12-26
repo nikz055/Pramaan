@@ -81,6 +81,35 @@ Then:
    `cards.jsonl`, `answers.jsonl`, `a1_retrieval.json`, `a4_language.json`
    and `run_log.txt`.
 
+### If background runs stay queued: interactive session with saved progress
+
+Background (commit) runs can wait a long time for a free GPU. Interactive
+sessions start within a minute but can stop without warning, taking their
+files with them. To use one safely, let the run save progress to a private
+Hugging Face dataset:
+
+1. Create a Hugging Face **write** token. Least access: first create a
+   private dataset `pramaan-results` on your account, then a **fine-grained**
+   token with write access to that one repository only.
+2. Add it under **Add-ons > Secrets** with the label `hf-write`, ticked for
+   this notebook.
+3. Make Cell 2:
+
+   ```python
+   import os
+   from kaggle_secrets import UserSecretsClient
+   secrets = UserSecretsClient()
+   os.environ["HF_TOKEN"] = secrets.get_secret("kaggle-pramaan")
+   try:
+       os.environ["HF_WRITE_TOKEN"] = secrets.get_secret("hf-write")
+   except Exception:
+       print("no hf-write secret: progress will not be saved")
+   ```
+
+4. **Run All** in the editor. `results/` is uploaded after every step, every
+   25 cards and every 5 answered questions. If the session stops, start it
+   again: the run fetches the saved files first and carries on from there.
+
 The result files are committed to the repository, so every table can be
 re-scored without a GPU (`--score-only`, or the BM25 parts of the scripts).
 
