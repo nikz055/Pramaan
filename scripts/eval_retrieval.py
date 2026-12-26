@@ -31,7 +31,7 @@ KS = (1, 5, 10)
 
 def represent(element: dict, card: dict | None, how: str) -> str:
     caption = element["caption"]
-    card_text = card["text"] if card else ""
+    card_text = cards_mod.clean_text(card["text"]) if card else ""
     if how == "caption":
         return caption
     if how == "card":

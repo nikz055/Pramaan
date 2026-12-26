@@ -38,3 +38,9 @@ def test_load_keeps_last_card_per_element(tmp_path):
     append(path, card("e1", "old"))
     append(path, card("e1", "new"))
     assert load(path)["e1"]["text"] == "new"
+
+
+def test_clean_text_strips_fences_and_indentation():
+    from pramaan.cards import clean_text
+    assert clean_text('```json\n{\n  "a": 1,\n  "b": [2, 3]\n}\n```') == '{ "a": 1, "b": [2, 3] }'
+    assert clean_text("| a | b |\n|---|---|") == "| a | b | |---|---|"

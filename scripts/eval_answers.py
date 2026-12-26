@@ -54,7 +54,7 @@ def sample_questions(questions: list[dict], n: int, seed: int) -> list[dict]:
 def evidence_for(variant: str, q: dict, el: dict, cards: dict, ranked_ids: list[str],
                  probe_ids: list[str]) -> list[answer.Evidence]:
     def ev(eid, card=True, image=False):
-        return answer.Evidence(eid, el[eid]["caption"], cards.get(eid, {}).get("text", "") if card else "", image)
+        return answer.Evidence(eid, el[eid]["caption"], cards_mod.clean_text(cards.get(eid, {}).get("text", "")) if card else "", image)
 
     gold = q["reference"]
     if variant == "oracle/card":
@@ -119,7 +119,7 @@ def main() -> int:
     variants = [v for v in args.variants.split(",") if v]
 
     ids = [e["element_id"] for e in elements]
-    bm25 = retrieve.BM25([f"{e['caption']}\n{cards.get(e['element_id'], {}).get('text', '')}" for e in elements])
+    bm25 = retrieve.BM25([f"{e['caption']}\n{cards_mod.clean_text(cards.get(e['element_id'], {}).get('text', ''))}" for e in elements])
     papers = sorted({e["paper_id"] for e in elements})
     rng = random.Random(args.seed + 1)
 
