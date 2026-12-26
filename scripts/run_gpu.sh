@@ -52,4 +52,9 @@ step_once results/a4_language.json \
   lang-deps      bash -c "pip install -q IndicTransToolkit && pip install -q transformers==4.57.6"
 step_once results/a4_language.json \
   language       python scripts/eval_language.py
+# A5: dev papers first, to see the prompt behave before the test claims.
+step_once results/a5_claims_dev.json \
+  claims-dev     python scripts/eval_claims.py --split dev --pairs 15
+step_once results/a5_claims_test.json \
+  claims         python scripts/eval_claims.py --split test --pairs 70
 log "all steps attempted"

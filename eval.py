@@ -8,6 +8,7 @@ What each table needs:
   A1 retrieval (dense rows)  results/a1_retrieval.json              printed from the GPU run
   A2 / A3 answering          results/answers.jsonl                  re-scored here
   A4 language                results/a4_language.json              printed from the GPU run
+  A5 claim checking          results/a5_claims_test.jsonl           re-scored here
 A missing file skips its table with a note.
 """
 from __future__ import annotations
@@ -71,6 +72,13 @@ def main() -> int:
                   f"({p['kept'] / max(p['total'], 1):.1%}) | {p['total']} |")
     else:
         print(f"skipped: {a4.relative_to(ROOT)} not found")
+
+    a5 = RESULTS / "a5_claims_test.jsonl"
+    section("A5  Claim checking against the paper's own figures and tables")
+    if a5.exists():
+        run("scripts/eval_claims.py", "--score-only", "--split", "test", "--out-dir", str(RESULTS))
+    else:
+        print(f"skipped: {a5.relative_to(ROOT)} not found")
     return 0
 
 

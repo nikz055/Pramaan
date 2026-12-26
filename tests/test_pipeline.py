@@ -22,3 +22,36 @@ def test_search_uses_captions_and_cards_and_can_stay_in_one_paper(tmp_path):
     assert system.search("translation results")[0] == "a-Table1"  # found through the caption
     assert all(e.startswith("b-") for e in system.search("results", paper_id="b"))
     assert system.card("b-Table2") == "| Nematus | BLEU 23.8 |"
+
+
+def test_check_widens_on_unclear_and_audit_keeps_result_sentences(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from pramaan import patram
+
+    processed = tmp_path / "processed"
+    processed.mkdir()
+    write(processed / "elements.jsonl", [
+        {"element_id": "b-Figure1", "paper_id": "b", "caption": "Accuracy curves over epochs.", "kind": "plot",
+         "image_path": "f.png"},
+        {"element_id": "b-Table2", "paper_id": "b", "caption": "Accuracy of all models.", "kind": "table",
+         "image_path": "t.png"},
+    ])
+    for name in ("f.png", "t.png"):
+        Image.new("RGB", (4, 4)).save(tmp_path / name)
+    replies = iter(["UNCLEAR. This plot shows loss.", "REFUTED. The table shows 68.2."])
+
+    class Reply:
+        def __init__(self, text):
+            self.text, self.seconds = text, 0.1
+
+    monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply(next(replies)))
+    system = Pramaan(data_dir=tmp_path, processed=processed, cards_path=tmp_path / "none.jsonl",
+                     translate_questions=False)
+    c = system.check("Accuracy of our model reaches 85.3% (Table 2).", paper_id="b")
+    assert c.verdict == "REFUTED" and c.reason == "The table shows 68.2."
+    assert len(c.steps) == 2 and c.evidence["element_id"] in {"b-Figure1", "b-Table2"}
+
+    monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply("SUPPORTED. Yes."))
+    out = system.audit("We study ranking. Our model has higher accuracy than BERT. Thanks to all.", paper_id="b")
+    assert [r.claim for r in out] == ["Our model has higher accuracy than BERT."]

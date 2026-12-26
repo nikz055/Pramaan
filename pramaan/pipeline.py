@@ -7,6 +7,11 @@ question (English, Hindi or Malayalam)
        top 1 (image + card) -> top 3 (cards + top image) -> top 6 (cards),
        widening only when Patram replies NOT FOUND
   -> answer translated back, with the cited figures and their cards.
+
+claim (check) or paragraph (audit), English
+  -> "Table 2" style references removed, BM25 over the chosen paper's figures
+  -> Patram checks the top match (image + card): SUPPORTED / REFUTED / UNCLEAR,
+     moving to the next match on UNCLEAR, up to 3
 """
 from __future__ import annotations
 
@@ -14,7 +19,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import answer, cards as cards_mod, retrieve, spiqa
+from . import answer, cards as cards_mod, claimcheck, claims, retrieve, spiqa
 
 CASCADE = [(1, True), (3, True), (6, False)]   # (how many figures, include the top image)
 
@@ -28,6 +33,15 @@ class Result:
     abstained: bool
     cited: list[dict] = field(default_factory=list)   # element dicts with "card"
     steps: list[str] = field(default_factory=list)    # what the cascade tried
+
+
+@dataclass
+class Check:
+    claim: str
+    verdict: str                     # SUPPORTED, REFUTED or UNCLEAR
+    reason: str                      # what Patram says it read
+    evidence: dict | None = None     # the deciding element, with "card"
+    steps: list[str] = field(default_factory=list)
 
 
 class Pramaan:
@@ -89,3 +103,29 @@ class Pramaan:
         cited_ids = parsed.cited or ([] if parsed.abstained else [evidence[0].element_id])
         cited = [{**self.by_id[e], "card": self.card(e)} for e in cited_ids]
         return Result(question, q_en, shown, answer_en, parsed.abstained, cited, steps)
+
+    def check(self, claim: str, paper_id: str | None = None, max_tries: int = 3) -> Check:
+        """Check one claim against the best-matching figures, widening on UNCLEAR."""
+        from PIL import Image
+        from . import patram
+
+        query = claims.strip_references(claim)
+        steps, verdict, eid = [], claimcheck.Verdict(claimcheck.UNCLEAR, "No matching figure."), None
+        for eid in self.search(query, k=max_tries, paper_id=paper_id):
+            el = self.by_id[eid]
+            ev = [answer.Evidence(eid, el["caption"], self.card(eid), True)]
+            image = Image.open(self.data_dir / el["image_path"]).convert("RGB")
+            reply = patram.ask(self.model, self.processor, claimcheck.build_prompt(query, ev), [image],
+                               max_new_tokens=64)
+            verdict = claimcheck.parse(reply.text)
+            steps.append(f"{eid}: {verdict.verdict} ({reply.seconds:.1f} s)")
+            if verdict.verdict != claimcheck.UNCLEAR:
+                break
+        evidence = {**self.by_id[eid], "card": self.card(eid)} if eid else None
+        return Check(claim, verdict.verdict, verdict.reason, evidence, steps)
+
+    def audit(self, paragraph: str, paper_id: str | None = None, limit: int = 8) -> list[Check]:
+        """Check every sentence of a summary that states a result."""
+        checkable = [s for s in claims.sentences(paragraph)
+                     if claims.RESULT_CUE.search(s) or claims.result_numbers(s) or claims.FLIP_WORD.search(s)]
+        return [self.check(s, paper_id) for s in checkable[:limit]]
