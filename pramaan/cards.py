@@ -1,0 +1,87 @@
+"""Evidence cards: Patram's structured reading of one figure or table.
+
+A card turns an image into text that keyword and dense search can index and
+that the answering step can quote: a table becomes Markdown, a chart becomes
+JSON with its axes and values, a diagram becomes JSON with its parts, and a
+photo gets a short description.
+
+Generation is the slow part (about 10-12 tokens per second on a T4), so each
+kind has a token cap, and finished cards are appended to a JSONL file that a
+restarted run resumes from.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+# (prompt, max_new_tokens) per element kind. The chart and diagram prompts are
+# the official Patram ones; the table prompt is the OCR 3.0 phrasing that
+# passed the M1 smoke test (Markdown is shorter than HTML, so it is faster).
+CARD_PROMPTS = {
+    "table": ("Give me this table as Markdown.", 768),
+    "plot": ("Parse this chart image to JSON.", 768),
+    "schematic": ("Parse this diagram to JSON.", 512),
+    "photo": ("Describe this figure in two sentences.", 128),
+    "other": ("Describe this figure in two sentences.", 128),
+}
+
+
+@dataclass
+class Card:
+    element_id: str
+    paper_id: str
+    kind: str
+    prompt: str
+    text: str
+    seconds: float
+    new_tokens: int
+    truncated: bool      # hit the token cap, so the card may be cut short
+
+
+def prompt_for(kind: str) -> tuple[str, int]:
+    return CARD_PROMPTS.get(kind, CARD_PROMPTS["other"])
+
+
+def order_for_build(elements: list[dict]) -> list[dict]:
+    """Dev papers first (so prompts can be checked early), then test papers;
+    each paper's elements together, so a partial run covers whole papers."""
+    return sorted(elements, key=lambda e: (e.get("split") != "dev", e["paper_id"], e["element_id"]))
+
+
+def done_ids(path: Path) -> set[str]:
+    """element_ids already in a cards file (for resuming)."""
+    if not path.exists():
+        return set()
+    ids = set()
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                try:
+                    ids.add(json.loads(line)["element_id"])
+                except (json.JSONDecodeError, KeyError):
+                    continue  # a line cut off by a crash; that element is redone
+    return ids
+
+
+def append(path: Path, card: Card) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(asdict(card), ensure_ascii=False) + "\n")
+        f.flush()
+
+
+def load(path: Path) -> dict[str, dict]:
+    """element_id -> card, keeping the last card written for each element."""
+    cards = {}
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                cards[row["element_id"]] = row
+    return cards
