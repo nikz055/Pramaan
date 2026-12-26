@@ -54,28 +54,35 @@ table/field request is at most 60 seconds. The full report, including every
 answer, is written to `outputs/smoke_test.json`; download it and add the
 numbers to the README.
 
-## M3 evidence cards (background run, about 4 hours)
+## Full evaluation (one background run, about 8-9 hours)
 
-Building cards for all 1,115 figures and tables takes an estimated 3.5-5.5
-GPU-hours, too long to babysit. Run it as a background "commit":
+`scripts/run_gpu.sh` runs every GPU step in order: data, evidence cards
+(about 5-6 h), answers for A2/A3 (about 1.5-2 h), dense retrieval for A1 and
+the language experiment A4. A step that fails is logged and skipped.
 
-1. In the same notebook, replace Cell 3 with:
+Before the run, the same Hugging Face account must have accepted the access
+terms of these gated models (the token alone is not enough):
+
+- `bharatgenai/Patram1.5-7B`
+- `bharatgenai/Param2-Embedding-1.4B`
+- `ai4bharat/indictrans2-en-indic-dist-200M`
+- `ai4bharat/indictrans2-indic-en-dist-200M`
+
+Then:
+
+1. Keep Cells 1 and 2, and make Cell 3:
 
    ```python
-   !python scripts/prepare_spiqa.py
-   !python scripts/build_cards.py --limit 10
-   !python scripts/build_cards.py
+   !bash scripts/run_gpu.sh
    ```
+2. Top right: **Save Version > Save & Run All (Commit)**. Kaggle runs the
+   notebook on its own (up to 12 hours); the browser can be closed.
+3. When it finishes, the version's **Output** tab holds `Pramaan/results/`:
+   `cards.jsonl`, `answers.jsonl`, `a1_retrieval.json`, `a4_language.json`
+   and `run_log.txt`.
 
-   The `--limit 10` line is a quick check that prints timings first; the second
-   line continues from where it stopped.
-2. Top right: **Save Version > Save & Run All (Commit)**. Kaggle runs the whole
-   notebook on its own, up to 12 hours, and you can close the browser.
-3. When it finishes, open the version's **Output** tab and download
-   `Pramaan/results/cards.jsonl` (a few MB).
-
-The card file is committed to the repository, so retrieval and evaluation can
-be re-run without a GPU.
+The result files are committed to the repository, so every table can be
+re-scored without a GPU (`--score-only`, or the BM25 parts of the scripts).
 
 If loading fails with a transformers error, check the installed version with
 `!pip show transformers` (the model card was tested with 4.57.6 and torch

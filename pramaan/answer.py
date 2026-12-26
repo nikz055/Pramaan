@@ -32,7 +32,7 @@ STYLES = {
         f"If the evidence is about a different topic, reply {ABSTAIN}."
     ),
 }
-DEFAULT_STYLE = "lenient"
+DEFAULT_STYLE = "direct"   # dev tuning, see docs/RESULTS.md
 INSTRUCTIONS = STYLES["strict"]
 
 
