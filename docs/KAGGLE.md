@@ -87,3 +87,19 @@ re-scored without a GPU (`--score-only`, or the BM25 parts of the scripts).
 If loading fails with a transformers error, check the installed version with
 `!pip show transformers` (the model card was tested with 4.57.6 and torch
 2.10.0; Kaggle's preinstalled torch may differ).
+
+## Demo (after the full run)
+
+In an interactive session (GPU T4 x2) with Cells 1 and 2 run, and the run's
+`results/cards.jsonl` in place (download it from the version's Output tab and
+upload it, or pull it once it is committed):
+
+```python
+!python scripts/prepare_spiqa.py
+!pip install -q "gradio>=5,<6"
+!python app.py
+```
+
+It prints a `gradio.live` link that works for 72 hours. Patram loads once
+(about a minute); each answer takes 4-15 s depending on how far the cascade
+widens.

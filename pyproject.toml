@@ -23,6 +23,8 @@ dev = ["pytest"]
 # IndicTrans2 pre- and post-processing (M7). After installing, re-pin
 # transformers==4.57.6 in case this pulls a different version.
 lang = ["IndicTransToolkit"]
+# Demo (M8). Below 6: Patram needs huggingface-hub < 1.0, Gradio 6 needs >= 1.16.
+demo = ["gradio>=5,<6"]
 
 [tool.setuptools.packages.find]
 include = ["pramaan*"]
