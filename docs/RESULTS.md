@@ -31,3 +31,28 @@ What it means for the plan:
 
 Caveat: one run, five pages, no repeat; the numbers are indicative, not a
 benchmark.
+
+## M2: data (SPIQA test-A, dataset revision `1774b715`)
+
+Script: `scripts/prepare_spiqa.py`.
+
+| | Count |
+|---|---:|
+| Papers | 118 |
+| Figures and tables | 1,115 (table 452, plot 310, schematic 199, photo 132, other 22) |
+| Questions | 666 (test 547, dev 119; split by paper) |
+| Kind of the element that holds each answer | table 278, plot 185, schematic 122, photo 68, other 13 |
+| Prose chunks | 4,486 (median 105 words) |
+
+Notes on the data:
+
+- Every SPIQA test-A question is answered by one specific figure or table, so
+  these questions measure figure/table reading. Plain text questions are not
+  part of this set.
+- SPIQA's text still contains the LaTeX source of each table. It is removed
+  from the prose chunks, because a real PDF text layer would not provide it;
+  tables are represented by captions and Patram's cards only.
+- Most texts were extracted from HTML and have no section markers, so prose is
+  cited by paper and chunk number. Their math appears twice (Unicode and
+  LaTeX), which adds noise to keyword search.
+- Prompts and settings are tuned on the 119 dev questions only.
