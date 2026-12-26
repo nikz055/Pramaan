@@ -11,10 +11,10 @@ documents = caption + Patram card):
   xx  rrf(translate+bm25, param2-direct)
 
 Questions in Hindi and Malayalam are machine-translated from English with
-IndicTrans2 ("mt"). If data/questions_human_<lang>.jsonl exists (lines of
-{"question_id", "question"} written by a person), those are scored too
-("human"); machine-translated questions alone are an optimistic test, since
-the same model translates them back.
+IndicTrans2 ("mt"). Questions written by a person in
+annotations/questions_human.csv (columns question_hi, question_ml; empty
+cells are skipped) are scored too ("human"). Machine-translated questions
+alone are an optimistic test, since the same model translates them back.
 
 Translation preservation: every SPIQA gold answer in the sample is translated
 to Hindi and Malayalam with and without masking; we count how many numbers,
@@ -25,6 +25,7 @@ units, equations and technical terms appear verbatim in the output.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -53,7 +54,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--processed", type=Path, default=Path("data/processed"))
     parser.add_argument("--cards", type=Path, default=Path("results/cards.jsonl"))
-    parser.add_argument("--human-dir", type=Path, default=Path("data"))
+    parser.add_argument("--human", type=Path, default=Path("annotations/questions_human.csv"))
     parser.add_argument("--n", type=int, default=150)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--langs", default="hi,ml")
@@ -89,11 +90,13 @@ def main() -> int:
 
     for lang in args.langs.split(","):
         sets = {"mt": (sample, tr.translate(en_q, "en", lang))}
-        human_file = args.human_dir / f"questions_human_{lang}.jsonl"
-        if human_file.exists():
-            human = {r["question_id"]: r["question"] for r in spiqa.read_jsonl(human_file)}
+        if args.human.exists():
+            with args.human.open(encoding="utf-8") as f:
+                human = {r["question_id"]: r[f"question_{lang}"].strip() for r in csv.DictReader(f)
+                         if r.get(f"question_{lang}", "").strip()}
             hq = [q for q in sample if q["question_id"] in human]
-            sets["human"] = (hq, [human[q["question_id"]] for q in hq])
+            if hq:
+                sets["human"] = (hq, [human[q["question_id"]] for q in hq])
         for kind, (qs, texts) in sets.items():
             report["translations"][f"{lang}/{kind}"] = dict(zip([q["question_id"] for q in qs], texts))
             back = tr.translate(texts, lang, "en")

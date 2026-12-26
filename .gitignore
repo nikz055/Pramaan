@@ -24,3 +24,6 @@ outputs/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Re-scored copies written by eval.py
+results/*_rescored.json
