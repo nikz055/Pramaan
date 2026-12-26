@@ -41,7 +41,8 @@ All run on [SPIQA](https://huggingface.co/datasets/google/spiqa) test-A
 | A3 | Does abstention-driven search beat a fixed search depth? | Wrong-answer rate, pages read |
 | A4 | Native-language questions vs English | Recall@5, numbers preserved |
 
-See [docs/PLAN.md](docs/PLAN.md) for the milestones.
+See [docs/PLAN.md](docs/PLAN.md) for the milestones and
+[docs/KAGGLE.md](docs/KAGGLE.md) to run on a free Kaggle GPU.
 
 ## Data rules
 
