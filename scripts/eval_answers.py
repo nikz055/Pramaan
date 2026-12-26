@@ -35,6 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pramaan import answer, metrics, retrieve, spiqa, textmetrics  # noqa: E402
 from pramaan import cards as cards_mod  # noqa: E402
+from pramaan.checkpoint import Checkpoint  # noqa: E402
 
 VARIANTS = ["oracle/card", "oracle/image", "oracle/image+card",
             "top3/cards", "top3/cards+image1", "top1/image+card", "top6/cards", "probe/other-paper"]
@@ -160,6 +161,7 @@ def main() -> int:
     print(f"{len(sample)} questions x {len(variants)} settings, {len(done)} replies already stored, "
           f"{len(cards)} cards")
     model, processor = patram.load(token=os.environ.get("HF_TOKEN"))
+    saver = Checkpoint(args.out.parent, every=5)
 
     for i, q in enumerate(sample, 1):
         ranked = [ids[j] for j in retrieve.rank(bm25.scores(q["question"]))[:6]]
@@ -183,9 +185,11 @@ def main() -> int:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             with args.out.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        saver.tick(message=f"answers: {i} questions")
         if i % 10 == 0:
             print(f"{i}/{len(sample)} questions", flush=True)
 
+    saver.push(message="answers: done")
     score(list(cards_mod.load_rows(args.out)))
     return 0
 

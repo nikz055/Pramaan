@@ -22,6 +22,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pramaan import cards, patram, spiqa  # noqa: E402
+from pramaan.checkpoint import Checkpoint  # noqa: E402
 
 
 def main() -> int:
@@ -52,6 +53,7 @@ def main() -> int:
     print(f"loaded Patram as {model.dtype}")
 
     times, start = [], time.time()
+    saver = Checkpoint(args.out.parent, every=25)
     for i, e in enumerate(todo, 1):
         prompt, max_tokens = cards.prompt_for(e["kind"])
         image = Image.open(args.data_dir / e["image_path"]).convert("RGB")
@@ -62,11 +64,13 @@ def main() -> int:
             truncated=answer.new_tokens >= max_tokens,
         ))
         times.append(answer.seconds)
+        saver.tick(message=f"cards: {len(done) + i}")
         if i % 10 == 0 or i == len(todo):
             eta_min = statistics.mean(times) * (len(todo) - i) / 60
             print(f"{i}/{len(todo)}  last {answer.seconds:5.1f} s  mean {statistics.mean(times):5.1f} s  "
                   f"elapsed {(time.time() - start) / 60:5.1f} min  eta {eta_min:5.1f} min", flush=True)
 
+    saver.push(message="cards: done")
     built = cards.load(args.out)
     truncated = sum(c["truncated"] for c in built.values())
     print(f"cards in file: {len(built)}, truncated: {truncated}")

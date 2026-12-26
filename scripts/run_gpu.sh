@@ -5,17 +5,30 @@
 #
 #   bash scripts/run_gpu.sh            # from the repository root, HF_TOKEN set
 #
-# Resuming: if an earlier run's output is attached as a Kaggle input, its
-# cards.jsonl and answers.jsonl are copied in first, and the card and answer
-# steps skip whatever is already there.
+# Resuming, so a session that stops loses little:
+#   - with HF_WRITE_TOKEN set, results/ is fetched from a private Hugging Face
+#     dataset first and uploaded after every step (and every 25 cards and every
+#     5 answered questions inside the long steps); see pramaan/checkpoint.py
+#   - an earlier Kaggle version's output attached as an input is used too
+# Cards and answers then skip what is already there, and a step whose output
+# file already exists is not run again.
 set -u
 mkdir -p results
+python scripts/checkpoint.py pull
+
 log() { echo "[$(date -u +%H:%M:%S)] $*" | tee -a results/run_log.txt; }
 
 step() {
   local name="$1"; shift
   log "start $name"
   if "$@"; then log "done  $name"; else log "FAILED $name (exit $?)"; fi
+  python scripts/checkpoint.py push -m "after $name" > /dev/null
+}
+
+# Runs the step only if its output file is missing or empty.
+step_once() {
+  local out="$1"; shift
+  if [ -s "$out" ]; then log "skip  $1 ($out already there)"; else step "$@"; fi
 }
 
 for name in cards.jsonl answers.jsonl; do
@@ -29,10 +42,14 @@ done
 step prepare     python scripts/prepare_spiqa.py
 # Early check of the dense encoder, which has not run on a GPU before: a
 # failure here shows in the log hours before the real retrieval step.
-step dense-check python scripts/eval_retrieval.py --split dev --dense param2 --out results/check_dense_dev.json
+step_once results/check_dense_dev.json \
+  dense-check    python scripts/eval_retrieval.py --split dev --dense param2 --out results/check_dense_dev.json
 step cards       python scripts/build_cards.py
 step answers     python scripts/eval_answers.py --n 150
-step retrieval   python scripts/eval_retrieval.py --dense param2 --out results/a1_retrieval.json
-step lang-deps   bash -c "pip install -q IndicTransToolkit && pip install -q transformers==4.57.6"
-step language    python scripts/eval_language.py
+step_once results/a1_retrieval.json \
+  retrieval      python scripts/eval_retrieval.py --dense param2 --out results/a1_retrieval.json
+step_once results/a4_language.json \
+  lang-deps      bash -c "pip install -q IndicTransToolkit && pip install -q transformers==4.57.6"
+step_once results/a4_language.json \
+  language       python scripts/eval_language.py
 log "all steps attempted"
