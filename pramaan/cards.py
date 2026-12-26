@@ -72,16 +72,18 @@ def append(path: Path, card: Card) -> None:
         f.flush()
 
 
-def load(path: Path) -> dict[str, dict]:
-    """element_id -> card, keeping the last card written for each element."""
-    cards = {}
+def load_rows(path: Path):
+    """Every complete JSON line of an append-only results file."""
     with path.open(encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if line:
                 try:
-                    row = json.loads(line)
+                    yield json.loads(line)
                 except json.JSONDecodeError:
-                    continue
-                cards[row["element_id"]] = row
-    return cards
+                    continue   # a line cut off by a crash
+
+
+def load(path: Path) -> dict[str, dict]:
+    """element_id -> card, keeping the last card written for each element."""
+    return {row["element_id"]: row for row in load_rows(path)}
