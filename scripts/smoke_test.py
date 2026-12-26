@@ -96,7 +96,8 @@ def main() -> int:
     print(f"loaded {args.model_id} as {model.dtype}")
 
     def asset(name: str) -> Image.Image:
-        path = hf_hub_download(args.model_id, f"examples/assets/{name}", token=token)
+        path = hf_hub_download(args.model_id, f"examples/assets/{name}", token=token,
+                               revision=patram.MODEL_REVISION)
         return Image.open(path).convert("RGB")
 
     # One untimed warm-up call, so CUDA start-up cost does not land on case 1.

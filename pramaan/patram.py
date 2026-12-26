@@ -14,6 +14,10 @@ import time
 from dataclasses import dataclass
 
 MODEL_ID = "bharatgenai/Patram1.5-7B"
+# The model runs custom code from its repository (trust_remote_code), so the
+# revision is pinned: results stay reproducible and new code is never pulled in
+# silently. This is the commit the M1 smoke test ran on (26 Dec 2026).
+MODEL_REVISION = "02bef1fe7f87ee19288aacca852a7314567e3d96"
 
 # Prompts from the official example. Parsing tasks were trained with several
 # phrasings; the official example uses these ones.
@@ -75,17 +79,20 @@ def pick_dtype(name: str = "auto"):
     return torch.bfloat16 if major >= 8 else torch.float16
 
 
-def load(model_id: str = MODEL_ID, dtype: str = "auto", token: str | None = None):
+def load(model_id: str = MODEL_ID, dtype: str = "auto", token: str | None = None,
+         revision: str = MODEL_REVISION):
     """Return (model, processor). `device_map="auto"` spreads the weights over
     every visible GPU, so Kaggle's two T4s share the 15.5 GB of weights."""
     import torch
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
-    processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True, token=token)
+    processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True, token=token,
+                                              revision=revision)
     model = AutoModelForImageTextToText.from_pretrained(
         model_id,
         trust_remote_code=True,
-        torch_dtype=pick_dtype(dtype),
+        revision=revision,
+        dtype=pick_dtype(dtype),
         device_map="auto" if torch.cuda.is_available() else "cpu",
         token=token,
     ).eval()
