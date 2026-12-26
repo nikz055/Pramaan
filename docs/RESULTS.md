@@ -56,3 +56,19 @@ Notes on the data:
   cited by paper and chunk number. Their math appears twice (Unicode and
   LaTeX), which adds noise to keyword search.
 - Prompts and settings are tuned on the 119 dev questions only.
+
+## M4: A1 baseline (caption only, BM25, no GPU)
+
+Script: `python scripts/eval_retrieval.py`. 547 test questions, each matched
+against all 1,115 figures and tables of the 118 papers.
+
+| Setup | R@1 | R@5 (95% CI) | R@10 | MRR | right paper @1 |
+|---|---:|---:|---:|---:|---:|
+| BM25 on captions | 0.527 | 0.731 (0.695-0.764) | 0.768 | 0.619 | 0.761 |
+
+R@5 by kind of the answering element: table 0.626 (n=222), plot 0.780
+(n=164), schematic 0.865 (n=96), photo 0.815 (n=54), other 0.545 (n=11).
+
+Tables are the weakest case for captions alone: a table caption rarely names
+the numbers or rows a question asks about. This is where Patram's cards are
+expected to help; the card rows are added once the M3 run finishes.
