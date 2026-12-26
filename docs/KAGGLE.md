@@ -17,18 +17,30 @@ in float16 split across both GPUs.
 Cell 1: get the code and the versions the model card was tested with.
 
 ```python
-!git clone https://github.com/nikz055/Pramaan.git
+%cd /kaggle/working
+!git clone https://github.com/nikz055/Pramaan.git || git -C Pramaan pull
 %cd Pramaan
 !pip install -q -e .
 ```
 
-Cell 2: pass the token to the script without printing it.
+The pip warnings about gradio and diffusers are expected: Patram's
+transformers 4.57.6 needs an older huggingface-hub than Kaggle's preinstalled
+gradio. The smoke test uses neither.
+
+Cell 2: pass the token to the script without printing it. Use your secret's
+label; the secret must be ticked (attached) for this notebook under
+**Add-ons > Secrets**.
 
 ```python
 import os
 from kaggle_secrets import UserSecretsClient
 os.environ["HF_TOKEN"] = UserSecretsClient().get_secret("HF_TOKEN")
 ```
+
+The script starts with a pre-flight check (GPU visible, token accepted, access
+to Patram granted) and stops with a plain message if any of them fails.
+
+Changing the accelerator restarts the session: run every cell again after it.
 
 Cell 3: run it (the first run downloads about 16 GB).
 
