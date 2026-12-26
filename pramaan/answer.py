@@ -13,11 +13,27 @@ from dataclasses import dataclass
 ABSTAIN = "NOT FOUND"
 CITE = re.compile(r"\[E(\d+)\]")
 
-INSTRUCTIONS = (
-    "Answer the question using only the evidence above. "
-    "Answer in one or two sentences and cite the evidence you used, like [E1]. "
-    f"If the evidence does not contain the answer, reply exactly: {ABSTAIN}"
-)
+# Answer instructions, chosen on dev questions only (scripts/tune_prompt.py).
+# "strict" was the first wording; on a smoke test Patram replied NOT FOUND even
+# when given the right figure's image.
+STYLES = {
+    "strict": (
+        "Answer the question using only the evidence above. "
+        "Answer in one or two sentences and cite the evidence you used, like [E1]. "
+        f"If the evidence does not contain the answer, reply exactly: {ABSTAIN}"
+    ),
+    "lenient": (
+        "Answer the question in one or two sentences, using what the images show as well as the "
+        "text, and cite the evidence you used, like [E1]. "
+        f"Reply exactly {ABSTAIN} only if none of the evidence is about what the question asks."
+    ),
+    "direct": (
+        "Answer in one or two sentences and cite the evidence, like [E1]. "
+        f"If the evidence is about a different topic, reply {ABSTAIN}."
+    ),
+}
+DEFAULT_STYLE = "lenient"
+INSTRUCTIONS = STYLES["strict"]
 
 
 @dataclass
@@ -35,7 +51,8 @@ class Parsed:
     abstained: bool
 
 
-def build_prompt(question: str, evidence: list[Evidence], card_chars: int = 2500) -> str:
+def build_prompt(question: str, evidence: list[Evidence], card_chars: int = 2500,
+                 style: str = DEFAULT_STYLE) -> str:
     """The text part of the prompt. Images, if any, are passed separately in
     the order of the evidence items that have with_image=True."""
     parts = []
@@ -51,7 +68,7 @@ def build_prompt(question: str, evidence: list[Evidence], card_chars: int = 2500
                 card = card[:card_chars] + " ..."
             lines.append(f"Content: {card}")
         parts.append("\n".join(lines))
-    return "Evidence:\n\n" + "\n\n".join(parts) + f"\n\nQuestion: {question.strip()}\n\n{INSTRUCTIONS}"
+    return "Evidence:\n\n" + "\n\n".join(parts) + f"\n\nQuestion: {question.strip()}\n\n{STYLES[style]}"
 
 
 def parse(reply: str, evidence: list[Evidence]) -> Parsed:

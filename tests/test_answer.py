@@ -1,4 +1,4 @@
-from pramaan.answer import ABSTAIN, Evidence, build_prompt, parse
+from pramaan.answer import ABSTAIN, STYLES, Evidence, build_prompt, parse
 from pramaan.textmetrics import rouge_l, token_f1
 
 EV = [Evidence("p-Table1", "Results on MNIST.", "| model | acc |\n| ours | 99.1 |"),
@@ -45,3 +45,8 @@ def test_cascade_stops_at_first_answer():
             {**base, "question_id": "q2", "variant": "top1/image+card", "abstained": False}]
     out = ea.cascade_rows(rows)
     assert len(out) == 1 and out[0]["calls"] == 2 and out[0]["answer"] == "x"
+
+
+def test_every_style_offers_abstention():
+    for style, text in STYLES.items():
+        assert ABSTAIN in text and ABSTAIN in build_prompt("q", EV, style=style)
