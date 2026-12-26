@@ -54,6 +54,29 @@ table/field request is at most 60 seconds. The full report, including every
 answer, is written to `outputs/smoke_test.json`; download it and add the
 numbers to the README.
 
+## M3 evidence cards (background run, about 4 hours)
+
+Building cards for all 1,115 figures and tables takes an estimated 3.5-5.5
+GPU-hours, too long to babysit. Run it as a background "commit":
+
+1. In the same notebook, replace Cell 3 with:
+
+   ```python
+   !python scripts/prepare_spiqa.py
+   !python scripts/build_cards.py --limit 10
+   !python scripts/build_cards.py
+   ```
+
+   The `--limit 10` line is a quick check that prints timings first; the second
+   line continues from where it stopped.
+2. Top right: **Save Version > Save & Run All (Commit)**. Kaggle runs the whole
+   notebook on its own, up to 12 hours, and you can close the browser.
+3. When it finishes, open the version's **Output** tab and download
+   `Pramaan/results/cards.jsonl` (a few MB).
+
+The card file is committed to the repository, so retrieval and evaluation can
+be re-run without a GPU.
+
 If loading fails with a transformers error, check the installed version with
 `!pip show transformers` (the model card was tested with 4.57.6 and torch
 2.10.0; Kaggle's preinstalled torch may differ).
