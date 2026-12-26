@@ -31,3 +31,17 @@ def test_text_metrics():
     assert token_f1("", "x") == 0.0 and token_f1("a b", "c d") == 0.0
     assert rouge_l("a b c d", "a c d") > rouge_l("d c b a", "a c d")
     assert rouge_l("same words", "same words") == 1.0
+
+
+def test_cascade_stops_at_first_answer():
+    import importlib.util, pathlib
+    spec = importlib.util.spec_from_file_location("ea", pathlib.Path("scripts/eval_answers.py"))
+    ea = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ea)
+    base = {"question_id": "q1", "answer": "", "cited": [], "gold_answer": "x", "reference": "r"}
+    rows = [{**base, "variant": "top1/image+card", "abstained": True},
+            {**base, "variant": "top3/cards+image1", "abstained": False, "answer": "x"},
+            {**base, "variant": "top6/cards", "abstained": False, "answer": "y"},
+            {**base, "question_id": "q2", "variant": "top1/image+card", "abstained": False}]
+    out = ea.cascade_rows(rows)
+    assert len(out) == 1 and out[0]["calls"] == 2 and out[0]["answer"] == "x"

@@ -8,7 +8,14 @@ and every reply is stored in results/answers.jsonl (resumable):
   oracle/image+card   caption + image + card
   top3/cards          the top 3 retrieved figures (BM25 on caption + card), text only
   top3/cards+image1   the same, plus the image of the top-ranked figure
+  top1/image+card     A3: only the top-ranked figure, with its image and card
+  top6/cards          A3: the top 6 retrieved figures, text only
   probe/other-paper   the top 3 figures from a different paper: the right reply is NOT FOUND
+
+A3 (abstention-driven search) is computed from the stored replies: answer from
+top1/image+card; if Patram replies NOT FOUND, use top3/cards+image1; if that
+abstains too, top6/cards. Decoding is greedy, so this equals running the
+cascade live, and its cost is the number of calls it would make.
 
 "oracle" isolates reading from retrieval; "top3" is the real pipeline; the
 probe measures how often Patram answers when it should abstain.
@@ -30,7 +37,8 @@ from pramaan import answer, metrics, retrieve, spiqa, textmetrics  # noqa: E402
 from pramaan import cards as cards_mod  # noqa: E402
 
 VARIANTS = ["oracle/card", "oracle/image", "oracle/image+card",
-            "top3/cards", "top3/cards+image1", "probe/other-paper"]
+            "top3/cards", "top3/cards+image1", "top1/image+card", "top6/cards", "probe/other-paper"]
+CASCADE = ["top1/image+card", "top3/cards+image1", "top6/cards"]
 
 
 def sample_questions(questions: list[dict], n: int, seed: int) -> list[dict]:
@@ -67,29 +75,54 @@ def evidence_for(variant: str, q: dict, el: dict, cards: dict, ranked_ids: list[
         return [ev(e) for e in ranked_ids[:3]]
     if variant == "top3/cards+image1":
         return [ev(e, image=(i == 0)) for i, e in enumerate(ranked_ids[:3])]
+    if variant == "top1/image+card":
+        return [ev(ranked_ids[0], image=True)]
+    if variant == "top6/cards":
+        return [ev(e) for e in ranked_ids[:6]]
     if variant == "probe/other-paper":
         return [ev(e) for e in probe_ids[:3]]
     raise ValueError(variant)
 
 
+def cascade_rows(rows: list[dict]) -> list[dict]:
+    """A3: the reply the abstention-driven cascade would give per question,
+    with the number of Patram calls it would make (only questions that have
+    all cascade steps stored)."""
+    by_q: dict[str, dict[str, dict]] = {}
+    for r in rows:
+        by_q.setdefault(r["question_id"], {})[r["variant"]] = r
+    out = []
+    for steps in by_q.values():
+        if not all(v in steps for v in CASCADE):
+            continue
+        for calls, v in enumerate(CASCADE, 1):
+            if not steps[v]["abstained"] or calls == len(CASCADE):
+                out.append({**steps[v], "variant": "adaptive (A3)", "calls": calls})
+                break
+    return out
+
+
 def score(rows: list[dict]) -> None:
-    print("| Setting | n | ROUGE-L | token F1 | answered | cites right figure |")
-    print("|---|---:|---:|---:|---:|---:|")
-    for v in VARIANTS:
+    print("| Setting | n | ROUGE-L | token F1 | answered | cites right figure | Patram calls |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
+    adaptive = cascade_rows(rows)
+    rows = rows + adaptive
+    for v in VARIANTS + ["adaptive (A3)"]:
         rs = [r for r in rows if r["variant"] == v]
         if not rs:
             continue
         if v.startswith("probe"):
             abst = metrics.mean(1.0 if r["abstained"] else 0.0 for r in rs)
-            print(f"| {v} (should abstain) | {len(rs)} | - | - | {1 - abst:.3f} | - |")
+            print(f"| {v} (should abstain) | {len(rs)} | - | - | {1 - abst:.3f} | - | 1 |")
             continue
         rl = [0.0 if r["abstained"] else textmetrics.rouge_l(r["answer"], r["gold_answer"]) for r in rs]
         f1 = [0.0 if r["abstained"] else textmetrics.token_f1(r["answer"], r["gold_answer"]) for r in rs]
         answered = metrics.mean(0.0 if r["abstained"] else 1.0 for r in rs)
         cites = metrics.mean(1.0 if r["reference"] in r["cited"] else 0.0 for r in rs)
         lo, hi = metrics.bootstrap_ci(rl)
+        calls = metrics.mean(r.get("calls", 1) for r in rs)
         print(f"| {v} | {len(rs)} | {metrics.mean(rl):.3f} ({lo:.3f}-{hi:.3f}) | {metrics.mean(f1):.3f} | "
-              f"{answered:.3f} | {cites:.3f} |")
+              f"{answered:.3f} | {cites:.3f} | {calls:.2f} |")
 
 
 def main() -> int:
@@ -129,7 +162,7 @@ def main() -> int:
     model, processor = patram.load(token=os.environ.get("HF_TOKEN"))
 
     for i, q in enumerate(sample, 1):
-        ranked = [ids[j] for j in retrieve.rank(bm25.scores(q["question"]))[:3]]
+        ranked = [ids[j] for j in retrieve.rank(bm25.scores(q["question"]))[:6]]
         other = rng.choice([p for p in papers if p != q["paper_id"]])
         # The probe uses the best matches inside another paper, so its evidence looks relevant.
         probe = [e for e in (ids[j] for j in retrieve.rank(bm25.scores(q["question"]))) if e.startswith(other)][:3]
