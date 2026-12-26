@@ -1,0 +1,91 @@
+"""The whole question-to-answer path, as the demo runs it.
+
+question (English, Hindi or Malayalam)
+  -> English (IndicTrans2, numbers and terms masked)      [if not English]
+  -> BM25 over caption + Patram card of every figure/table
+  -> abstention-driven answering with Patram:
+       top 1 (image + card) -> top 3 (cards + top image) -> top 6 (cards),
+       widening only when Patram replies NOT FOUND
+  -> answer translated back, with the cited figures and their cards.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import answer, cards as cards_mod, retrieve, spiqa
+
+CASCADE = [(1, True), (3, True), (6, False)]   # (how many figures, include the top image)
+
+
+@dataclass
+class Result:
+    question: str
+    question_en: str
+    answer: str                      # in the asked language
+    answer_en: str
+    abstained: bool
+    cited: list[dict] = field(default_factory=list)   # element dicts with "card"
+    steps: list[str] = field(default_factory=list)    # what the cascade tried
+
+
+class Pramaan:
+    def __init__(self, data_dir: Path = Path("data/spiqa"), processed: Path = Path("data/processed"),
+                 cards_path: Path = Path("results/cards.jsonl"), translate_questions: bool = True):
+        self.data_dir = data_dir
+        self.elements = spiqa.read_jsonl(processed / "elements.jsonl")
+        self.by_id = {e["element_id"]: e for e in self.elements}
+        self.cards = cards_mod.load(cards_path) if cards_path.exists() else {}
+        self.docs = [f"{e['caption']}\n{self.card(e['element_id'])}" for e in self.elements]
+        self.bm25 = retrieve.BM25(self.docs)
+        self.translator = None
+        self.translate_questions = translate_questions
+        self.model = self.processor = None
+
+    def card(self, eid: str) -> str:
+        return cards_mod.clean_text(self.cards.get(eid, {}).get("text", ""))
+
+    def load_models(self):
+        from . import patram
+        self.model, self.processor = patram.load(token=os.environ.get("HF_TOKEN"))
+        if self.translate_questions:
+            try:
+                from .translate import Translator
+                self.translator = Translator()
+            except Exception as exc:   # gated model not accepted, or toolkit missing
+                print(f"translation unavailable, English only: {exc}")
+
+    def search(self, question_en: str, k: int = 6, paper_id: str | None = None) -> list[str]:
+        ids = [self.elements[i]["element_id"] for i in retrieve.rank(self.bm25.scores(question_en))]
+        if paper_id:
+            ids = [e for e in ids if self.by_id[e]["paper_id"] == paper_id]
+        return ids[:k]
+
+    def ask(self, question: str, lang: str = "en", paper_id: str | None = None) -> Result:
+        from PIL import Image
+        from . import patram
+
+        q_en = question
+        if lang != "en" and self.translator:
+            q_en = self.translator.translate([question], lang, "en")[0]
+        ranked = self.search(q_en, paper_id=paper_id)
+        steps, parsed, evidence = [], None, []
+        for k, with_image in CASCADE:
+            evidence = [answer.Evidence(e, self.by_id[e]["caption"], self.card(e), with_image and i == 0)
+                        for i, e in enumerate(ranked[:k])]
+            images = [Image.open(self.data_dir / self.by_id[ev.element_id]["image_path"]).convert("RGB")
+                      for ev in evidence if ev.with_image]
+            reply = patram.ask(self.model, self.processor, answer.build_prompt(q_en, evidence), images,
+                               max_new_tokens=160)
+            parsed = answer.parse(reply.text, evidence)
+            steps.append(f"top {k}: {'NOT FOUND' if parsed.abstained else 'answered'} ({reply.seconds:.1f} s)")
+            if not parsed.abstained:
+                break
+        answer_en = "" if parsed.abstained else parsed.answer
+        shown = answer_en or "Not found in these papers."
+        if lang != "en" and self.translator:
+            shown = self.translator.translate([shown], "en", lang)[0]
+        cited_ids = parsed.cited or ([] if parsed.abstained else [evidence[0].element_id])
+        cited = [{**self.by_id[e], "card": self.card(e)} for e in cited_ids]
+        return Result(question, q_en, shown, answer_en, parsed.abstained, cited, steps)
