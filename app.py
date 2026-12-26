@@ -1,5 +1,8 @@
-"""Pramaan demo: ask the 118 SPIQA papers a question, in English, Hindi or
-Malayalam, and see the figure or table the answer comes from.
+"""Pramaan demo, three modes over the 118 SPIQA papers:
+
+  Ask              a question in English, Hindi or Malayalam -> a cited answer, or "not found"
+  Check a claim    one sentence -> SUPPORTED / REFUTED / UNCLEAR, with the figure it was checked on
+  Audit a summary  a paragraph (an abstract, a reel script, a post) -> every result claim checked
 
     python app.py            # on a GPU (Kaggle 2xT4), after prepare_spiqa.py and build_cards.py
 
@@ -9,15 +12,19 @@ huggingface-hub < 1.0, and Gradio 6 needs huggingface-hub >= 1.16.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import gradio as gr
 from PIL import Image
 
+from pramaan import claims
 from pramaan.pipeline import Pramaan
 
 LANGS = {"English": "en", "हिन्दी (Hindi)": "hi", "മലയാളം (Malayalam)": "ml"}
-EXAMPLES = [
+ANY = "Any paper"
+MARK = {"SUPPORTED": "✅ Supported", "REFUTED": "❌ Refuted", "UNCLEAR": "❔ Unclear: the figure does not settle it"}
+ASK_EXAMPLES = [
     ["Which model has the highest BLEU score on the EN-IT task?", "English"],
     ["What does the ReOrth layer do?", "English"],
     ["EN-IT कार्य पर किस मॉडल का BLEU स्कोर सबसे अधिक है?", "हिन्दी (Hindi)"],
@@ -25,14 +32,39 @@ EXAMPLES = [
 
 system = Pramaan()
 system.load_models()
+PAPERS = [ANY] + sorted({e["paper_id"] for e in system.elements})
 
 
-def run(question: str, language: str):
+def claim_examples() -> tuple[list[list[str]], list[list[str]]]:
+    """From the papers themselves: a true sentence and its planted twin, and a
+    two-sentence summary of one paper with one planted error."""
+    chunks = [json.loads(line) for line in Path("data/processed/chunks.jsonl").open(encoding="utf-8")]
+    built = claims.build(claims.mine(system.elements, chunks), 40, seed=1)
+    pairs = [built[i:i + 2] for i in range(0, len(built), 2)]
+    pairs.sort(key=lambda p: p[0]["perturbation"] != "number")
+    check = [[c["claim"], c["paper_id"]] for c in pairs[0]] if pairs else []
+    by_paper: dict[str, list] = {}
+    for p in pairs:
+        by_paper.setdefault(p[0]["paper_id"], []).append(p)
+    audit = [[f"{ps[0][0]['claim']} {ps[1][1]['claim']}", pid]
+             for pid, ps in by_paper.items() if len(ps) >= 2][:1]
+    return check, audit
+
+
+CHECK_EXAMPLES, AUDIT_EXAMPLES = claim_examples()
+
+
+def show(el: dict | None):
+    if not el:
+        return []
+    return [(Image.open(system.data_dir / el["image_path"]), f"{el['paper_id']} · {el['caption'][:120]}")]
+
+
+def run_ask(question: str, language: str):
     if not question.strip():
         return "Ask a question about the papers.", [], "", ""
     r = system.ask(question, LANGS[language])
-    gallery = [(Image.open(system.data_dir / c["image_path"]), f"{c['paper_id']} · {c['caption'][:120]}")
-               for c in r.cited]
+    gallery = [g for c in r.cited for g in show(c)]
     cards = "\n\n".join(f"**{c['element_id']}** ({c['kind']})\n\n```\n{c['card'][:1500]}\n```" for c in r.cited)
     trace = f"Question in English: {r.question_en}\n" + "\n".join(r.steps)
     if r.answer_en and r.answer_en != r.answer:
@@ -40,22 +72,73 @@ def run(question: str, language: str):
     return r.answer, gallery, cards, trace
 
 
+def run_check(claim: str, paper: str):
+    if not claim.strip():
+        return "Paste a claim about a result.", [], ""
+    c = system.check(claim, None if paper == ANY else paper)
+    return f"### {MARK[c.verdict]}\n\n{c.reason}", show(c.evidence), "\n".join(c.steps)
+
+
+def run_audit(paragraph: str, paper: str):
+    if not paragraph.strip():
+        return "Paste a summary, abstract or post about one of the papers.", []
+    results = system.audit(paragraph, None if paper == ANY else paper)
+    if not results:
+        return "No sentence in this text states a result that a figure could show.", []
+    rows = [f"| {i} | {r.claim[:160]} | {MARK[r.verdict].split(':')[0]} | {r.reason[:160]} | "
+            f"{r.evidence['element_id'] if r.evidence else '-'} |" for i, r in enumerate(results, 1)]
+    counts = {v: sum(r.verdict == v for r in results) for v in MARK}
+    head = (f"**{len(results)} claims checked:** {counts['SUPPORTED']} supported, "
+            f"{counts['REFUTED']} refuted, {counts['UNCLEAR']} unclear.\n\n")
+    table = "| # | Claim | Verdict | What Patram read | Checked on |\n|---|---|---|---|---|\n" + "\n".join(rows)
+    gallery = [g for r in results if r.verdict == "REFUTED" for g in show(r.evidence)]
+    return head + table, gallery
+
+
 with gr.Blocks(title="Pramaan") as demo:
-    gr.Markdown("# Pramaan\nAnswers from research papers that show their evidence. "
-                "Built on BharatGen's Patram 1.5. Corpus: SPIQA test-A (118 papers, CC-BY-4.0).")
-    with gr.Row():
-        question = gr.Textbox(label="Question", scale=4)
-        language = gr.Dropdown(list(LANGS), value="English", label="Language", scale=1)
-    ask = gr.Button("Ask", variant="primary")
-    answer_box = gr.Markdown()
-    evidence = gr.Gallery(label="Evidence (the figure or table the answer cites)", height=360)
-    with gr.Accordion("What Patram read (evidence cards)", open=False):
-        cards_box = gr.Markdown()
-    with gr.Accordion("How the answer was found", open=False):
-        trace_box = gr.Textbox(lines=5, show_label=False)
-    gr.Examples(EXAMPLES, [question, language])
-    ask.click(run, [question, language], [answer_box, evidence, cards_box, trace_box])
-    question.submit(run, [question, language], [answer_box, evidence, cards_box, trace_box])
+    gr.Markdown("# Pramaan\nResearch answers that show their evidence, and claims checked against the "
+                "paper's own figures. Built on BharatGen's Patram 1.5. "
+                "Corpus: SPIQA test-A (118 papers, CC-BY-4.0).")
+    with gr.Tab("Ask"):
+        with gr.Row():
+            question = gr.Textbox(label="Question", scale=4)
+            language = gr.Dropdown(list(LANGS), value="English", label="Language", scale=1)
+        ask = gr.Button("Ask", variant="primary")
+        answer_box = gr.Markdown()
+        evidence = gr.Gallery(label="Evidence (the figure or table the answer cites)", height=360)
+        with gr.Accordion("What Patram read (evidence cards)", open=False):
+            cards_box = gr.Markdown()
+        with gr.Accordion("How the answer was found", open=False):
+            trace_box = gr.Textbox(lines=5, show_label=False)
+        gr.Examples(ASK_EXAMPLES, [question, language])
+        outs = [answer_box, evidence, cards_box, trace_box]
+        ask.click(run_ask, [question, language], outs)
+        question.submit(run_ask, [question, language], outs)
+
+    with gr.Tab("Check a claim"):
+        with gr.Row():
+            claim = gr.Textbox(label="Claim (one sentence about a result)", scale=4)
+            paper = gr.Dropdown(PAPERS, value=ANY, label="Paper", scale=1)
+        check = gr.Button("Check", variant="primary")
+        verdict_box = gr.Markdown()
+        check_fig = gr.Gallery(label="Checked against", height=360)
+        with gr.Accordion("Figures tried", open=False):
+            check_trace = gr.Textbox(lines=3, show_label=False)
+        if CHECK_EXAMPLES:
+            gr.Examples(CHECK_EXAMPLES, [claim, paper],
+                        label="A sentence from a paper, and the same sentence with one number or word changed")
+        check.click(run_check, [claim, paper], [verdict_box, check_fig, check_trace])
+
+    with gr.Tab("Audit a summary"):
+        with gr.Row():
+            paragraph = gr.Textbox(label="Summary, abstract, reel script or post", lines=5, scale=4)
+            audit_paper = gr.Dropdown(PAPERS, value=ANY, label="Paper", scale=1)
+        audit = gr.Button("Audit", variant="primary")
+        audit_box = gr.Markdown()
+        audit_figs = gr.Gallery(label="Figures behind the refuted claims", height=300)
+        if AUDIT_EXAMPLES:
+            gr.Examples(AUDIT_EXAMPLES, [paragraph, audit_paper])
+        audit.click(run_audit, [paragraph, audit_paper], [audit_box, audit_figs])
 
 if __name__ == "__main__":
     demo.launch(share=True)
