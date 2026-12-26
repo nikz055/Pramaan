@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pramaan"
+version = "0.1.0"
+description = "Checkable answers from research papers, in your language. Built on BharatGen's Patram 1.5."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    # Versions match the Patram 1.5 model card ("tested with transformers 4.57.6").
+    # torch is not pinned here: Kaggle and Colab ship their own CUDA build.
+    "transformers==4.57.6",
+    "accelerate",
+    "einops",
+    "pillow",
+    "huggingface_hub",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["pramaan*"]
