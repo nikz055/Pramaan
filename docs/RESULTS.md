@@ -72,3 +72,22 @@ R@5 by kind of the answering element: table 0.626 (n=222), plot 0.780
 Tables are the weakest case for captions alone: a table caption rarely names
 the numbers or rows a question asks about. This is where Patram's cards are
 expected to help; the card rows are added once the M3 run finishes.
+
+## M5: choosing the answer instruction (dev questions only)
+
+Script: `scripts/tune_prompt.py --n 12`. Twelve dev questions, each answered
+twice per wording: with the right figure's image and caption (Patram should
+answer), and with the best-matching figures of another paper (Patram should
+reply NOT FOUND). Kaggle 2×T4, greedy decoding.
+
+| Wording | Answers with the right figure | ROUGE-L | Refuses another paper's figures |
+|---|---:|---:|---:|
+| strict ("using only the evidence above ... if it does not contain the answer") | 0.33 | 0.113 | 1.00 |
+| lenient ("NOT FOUND only if none of the evidence is about the question") | 1.00 | 0.326 | 0.58 |
+| **direct** ("if the evidence is about a different topic, reply NOT FOUND") | 0.92 | **0.363** | 0.75 |
+
+"direct" is the default from here on. Twelve questions is a small sample: the
+point is the size of the gap, not the exact numbers. The strict wording makes
+Patram refuse even when it is looking at the right figure, and no wording gets
+both numbers to 1.0, so how often Patram answers and how often it refuses
+have to be measured together (A3).
