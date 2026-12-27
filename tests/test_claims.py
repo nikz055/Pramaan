@@ -78,3 +78,35 @@ def test_check_prompt_and_parse():
     assert claimcheck.parse("The evidence does not support the claim.").verdict == "UNCLEAR"
     assert claimcheck.parse("Hmm.").verdict == "UNCLEAR"
     assert claimcheck.parse("SUPPORTED. The table shows 85.3.").reason == "The table shows 85.3."
+
+
+def test_a5_labels_cover_the_test_pairs_and_filter_scoring(tmp_path):
+    import csv
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import eval_claims
+
+    root = Path(__file__).resolve().parents[1]
+    labels = root / "annotations/a5_twin_check.csv"
+    rows = list(csv.DictReader(labels.open(encoding="utf-8")))
+    assert len(rows) == 70 and all(r["verified"] in ("yes", "no") for r in rows)
+    processed = root / "data/processed"
+    if processed.exists():   # the labels name the pairs the run builds
+        from pramaan import spiqa
+        split = {q["paper_id"]: q["split"] for q in spiqa.read_jsonl(processed / "questions.jsonl")}
+        built = claims.build([c for c in claims.mine(spiqa.read_jsonl(processed / "elements.jsonl"),
+                                                     spiqa.read_jsonl(processed / "chunks.jsonl"))
+                              if split.get(c["paper_id"], "test") == "test"], 70, 0)
+        assert {c["pair_id"] for c in built} == {r["pair_id"] for r in rows}
+
+    keep = next(r["pair_id"] for r in rows if r["verified"] == "yes")
+    drop = next(r["pair_id"] for r in rows if r["verified"] == "no")
+    stored = [{"pair_id": p, "planted": planted, "label": "REFUTED" if planted else "SUPPORTED",
+               "verdict": "REFUTED", "variant": "oracle/image+card", "perturbation": "direction",
+               "kind": "table", "evidence": [], "steps": []}
+              for p in (keep, drop) for planted in (False, True)]
+    out = eval_claims.score_all(stored, labels)
+    assert out["verified_pairs"] == 1
+    assert out["verified"]["oracle/image+card"]["n"] == 2 and out["all"]["oracle/image+card"]["n"] == 4

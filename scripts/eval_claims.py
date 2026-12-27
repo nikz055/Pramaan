@@ -26,10 +26,16 @@ SUPPORTED, the failure MuSciClaims reports for most models); UNCLEAR rate.
 
 Claims are written once to results/claims_<split>.jsonl and replies appended
 to results/a5_claims_<split>.jsonl, so a stopped run continues.
+
+annotations/a5_twin_check.csv labels every test pair: is the planted twin really
+wrong, and can the figure settle the claim? (Labelled by Claude from the
+sentence text, for the user to spot-check.) When it exists, every table is also
+printed for the verified pairs only.
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import sys
@@ -64,6 +70,28 @@ def build_or_load(args) -> list[dict]:
 
 def pct(x: float) -> str:
     return f"{100 * x:.1f}"
+
+
+def verified_pairs(path: Path) -> set[str] | None:
+    if not path.exists():
+        return None
+    with path.open(encoding="utf-8") as f:
+        return {r["pair_id"] for r in csv.DictReader(f) if r["verified"] == "yes"}
+
+
+def score_all(rows: list[dict], labels: Path) -> dict:
+    """The tables on every claim, then on the verified pairs only."""
+    summary = score(rows)
+    keep = verified_pairs(labels)
+    if keep is None or not rows:
+        return summary
+    stored = {r["pair_id"] for r in rows}
+    sub = [r for r in rows if r["pair_id"] in keep]
+    print(f"\nVerified pairs only: {len(stored & keep)} of {len(stored)} stored pairs are labelled verified in "
+          f"{labels} (twin really wrong, and the figure can settle the claim).\n")
+    if sub:
+        summary = {"all": summary, "verified": score(sub), "verified_pairs": len(stored & keep)}
+    return summary
 
 
 def score(rows: list[dict]) -> dict:
@@ -129,14 +157,17 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--variants", default=",".join(VARIANTS))
     parser.add_argument("--score-only", action="store_true")
+    parser.add_argument("--labels", type=Path, default=Path("annotations/a5_twin_check.csv"))
     args = parser.parse_args()
+    if args.split != "test":
+        args.labels = Path("__none__")
     rows_path = args.out_dir / f"a5_claims_{args.split}.jsonl"
 
     if args.score_only:
         if not rows_path.exists():
             print(f"no replies stored at {rows_path}")
             return 0
-        score(list(cards_mod.load_rows(rows_path)))
+        score_all(list(cards_mod.load_rows(rows_path)), args.labels)
         return 0
 
     from PIL import Image
@@ -242,7 +273,7 @@ def main() -> int:
             print(f"{i}/{len(claim_set)} claims", flush=True)
 
     saver.push(message=f"claims {args.split}: done")
-    summary = score(list(cards_mod.load_rows(rows_path)))
+    summary = score_all(list(cards_mod.load_rows(rows_path)), args.labels)
     (args.out_dir / f"a5_claims_{args.split}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return 0
 
