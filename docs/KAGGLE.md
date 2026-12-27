@@ -125,7 +125,9 @@ upload it, or pull it once it is committed):
 
 ```python
 !python scripts/prepare_spiqa.py
-!pip install -q "gradio>=5,<6" pypdfium2
+!pip install -q "gradio>=5,<6" pypdfium2 IndicTransToolkit
+!pip install -q transformers==4.57.6   # IndicTransToolkit can pull a different transformers
+!python scripts/demo_check.py   # every demo path once, headless: ok/FAIL per step, peak GPU memory
 !python app.py
 ```
 

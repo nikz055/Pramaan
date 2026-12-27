@@ -1,17 +1,19 @@
 # Pramaan: checkable answers from research papers, in your language
 
 Track 2 ("Read, then retrieve"), Patram Innovision Hackathon by BharatGen.
-Code: https://github.com/nikz055/Pramaan. Every number comes from a script in
-the repository; `python eval.py` reprints them all without a GPU.
+Code: https://github.com/nikz055/Pramaan. Every number comes from a result
+file in `results/`; `python eval.py` reprints them without a GPU. Dev-set
+numbers are marked (dev); everything else is on the 547 test questions.
 
-> DRAFT. Numbers marked **[run]** are filled in from the GPU run of 27 Dec.
+> DRAFT. Numbers marked **[run]** are filled in from the GPU run of 27-28 Dec.
 
 ## 1. Problem
 
 Students and researchers in India read papers in English, increasingly through
-AI summaries, chat-with-PDF tools and short videos. These tools break at the
-first step: tables are flattened, charts are dropped, and an answer rarely
-shows which figure it came from. A wrong number in a summary looks exactly
+AI summaries, chat-with-PDF tools and short videos. Text-based search sees a
+figure only through its caption: on SPIQA, caption search puts the right
+figure first for 53% of questions (R@1 0.527), weakest on tables. And an
+answer rarely shows which figure it came from. A wrong number in a summary looks exactly
 like a right one. Platforms such as SARAL make research shareable in Indian
 languages; Pramaan makes it **checkable**: every answer shows the figure or
 table it rests on, it says "not in these papers" when that is the truth, and a
@@ -55,7 +57,8 @@ re-ranking; a one-step verdict against read-then-judge.
 
 **Claims (A5):** sentences from the papers that point at one figure (true),
 each with a planted twin with one number or comparison word changed (false):
-70 test pairs. We labelled every pair; 42 are *verified* (the twin is really
+70 test pairs. An AI assistant labelled every pair from the sentence text
+(we checked **[n]** of them); 42 are *verified* (the twin is really
 wrong and the figure can settle the claim). Results are reported on both.
 
 **Scoring:** recall@k and top-1; ROUGE-L and token F1 for answers (SPIQA's
@@ -68,15 +71,16 @@ intervals throughout.
 
 | Question | Baseline | Pramaan | Reference |
 |---|---|---|---|
-| A1 find the right figure among 1,115 (R@5) | caption 0.731 (0.695-0.764) | caption + card **[run]** | - |
-| A6 right figure first, within the paper | BM25 62.3% | Patram re-rank **[run]** (ceiling 88%) | GPT-4o 85.6%, Gemini 1.5 Flash 86.2% (SPIQA, all images shown) |
+| A1 find the right figure among 1,115 (R@5) | caption 0.731 (0.695-0.764) | caption + card **0.868** (0.839-0.896); tables 0.626 -> 0.892 | - |
+| A6 right figure first, within the paper | BM25 (caption + card) 70.6% (dev) / **[run]** | Patram re-rank 81.5% (dev) / **[run]** | GPT-4o 85.6%, Gemini 1.5 Flash 86.2% (SPIQA, all images shown) |
 | A2 answer quality with the right figure (ROUGE-L) | card only **[run]** | image + card **[run]** | GPT-4o 42.2, LLaVA-1.5-7B fine-tuned 36.0, zero-shot 34.7 |
 | A3 answers vs refusals | fixed top 3 **[run]** | adaptive **[run]** | not measured by SPIQA |
 | A5 claim check, verified pairs (accuracy) | one-step **[run]** | read then judge **[run]** | MuSciClaims: most VLMs 0.3-0.5 F1, best 0.72 |
 | A4 Hindi / Malayalam questions (R@5) | English **[run]** | translated **[run]** | - |
 
-Speed on a free Kaggle 2xT4 (float16): an evidence card takes 19-25 s for
-tables and charts and 2 s for photos; all 1,115 cards take about 6 GPU-hours,
+Speed on a free Kaggle 2xT4 (float16), from the card build: an evidence card
+takes 19-25 s for tables and charts and 2 s for photos (the M1 smoke test's
+11 s median was five short sample pages); all 1,115 cards take about 6 GPU-hours,
 once. A question costs **[run]** s.
 
 **Finding:** **[one sentence once the numbers are in]**
@@ -89,18 +93,22 @@ once. A question costs **[run]** s.
 - **Claim set noise.** The word-flip rule often changes a location ("lower
   part of Table 2", "lower arm") rather than a result: only 42 of 70 pairs are
   verified, and only 3 verified pairs change a number. The labels were made by
-  an AI assistant from the sentence text and spot-checked by us **[n rows]**.
+  an AI assistant from the sentence text; **[n rows checked by us, or "not yet
+  spot-checked"]**.
 - **Read-then-judge checks only numbers and comparison words**, the kinds of
   error we plant; a claim wrong in another way (wrong dataset, wrong model)
-  can pass, and claims with neither fall back to the one-step verdict.
+  can pass, and claims with neither fall back to the one-step verdict (so the
+  read-then-judge rows include **[n]** one-step verdicts).
 - **Instruction wording swings abstention.** A strict "only from the
   evidence" wording made Patram refuse 67% of questions even with the right
   figure; ours answers 92% and still refuses 75% of another paper's figures
-  (12 dev questions).
+  (12 dev questions; that run's reply file was not kept, so it re-runs on a
+  GPU only).
 - **Different setups from published numbers.** SPIQA's models see all of a
   paper's images at once and are judged by GPT-4o; we compare on ROUGE-L only.
-- **Figures, not pages.** SPIQA gives figure crops without page numbers, so
-  answers cite paper and figure.
+- **Pages found by caption matching.** SPIQA's crops carry no page numbers;
+  we find each caption in the arXiv PDF: 1,111 of 1,115 placed, 28 of 30
+  sampled placements confirmed by eye (2 unsure), 4 shown as "page unknown".
 - **Machine-translated questions** make the language results look better
   than real questions would. **[human-written questions: n / none]**
 

@@ -32,6 +32,7 @@ import json
 import os
 import random
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -108,7 +109,22 @@ def cascade_rows(rows: list[dict]) -> list[dict]:
     return out
 
 
+def common_rows(rows: list[dict]) -> list[dict]:
+    """One row per (question, setting), the last one stored, and only questions that have every
+    setting, so all settings are compared on the same questions."""
+    rows = list({(r["question_id"], r["variant"]): r for r in rows}.values())
+    have = defaultdict(set)
+    for r in rows:
+        have[r["question_id"]].add(r["variant"])
+    every = {r["variant"] for r in rows}
+    kept = [r for r in rows if have[r["question_id"]] >= every]
+    print(f"{len({r['question_id'] for r in kept})} questions with every setting "
+          f"({len(have)} questions stored)\n")
+    return kept
+
+
 def score(rows: list[dict]) -> None:
+    rows = common_rows(rows)
     print("| Setting | n | ROUGE-L | token F1 | answered | cites right figure | Patram calls |")
     print("|---|---:|---:|---:|---:|---:|---:|")
     adaptive = cascade_rows(rows)
@@ -198,7 +214,7 @@ def main() -> int:
                    "gold_answer": q["answer"], "reference": q["reference"],
                    "evidence": [ev.element_id for ev in evidence], "reply": reply.text,
                    "answer": parsed.answer, "cited": parsed.cited, "abstained": parsed.abstained,
-                   "seconds": round(reply.seconds, 2)}
+                   "seconds": round(reply.seconds, 2), "rerank_method": method}
             args.out.parent.mkdir(parents=True, exist_ok=True)
             with args.out.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")

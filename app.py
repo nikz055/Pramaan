@@ -14,12 +14,14 @@ huggingface-hub < 1.0, and Gradio 6 needs huggingface-hub >= 1.16.
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 import gradio as gr
 from PIL import Image
 
 from pramaan import claims, uploaded
+from pramaan.pages import cite
 from pramaan.pipeline import Pramaan
 
 LANGS = {"English": "en", "हिन्दी (Hindi)": "hi", "മലയാളം (Malayalam)": "ml"}
@@ -32,7 +34,37 @@ ASK_EXAMPLES = [
 ]
 
 system = Pramaan()
+if not system.cards:
+    raise SystemExit("results/cards.jsonl is missing: put the GPU run's cards there before starting the demo.")
+if not any(e["page"] for e in system.elements):
+    print("WARNING: results/element_pages.jsonl is missing; every citation will say 'page unknown'.")
 system.load_models()
+GPU = threading.Lock()   # one Patram call at a time across all tabs and visitors
+
+
+def cell(text: str) -> str:
+    """Safe inside a Markdown table cell."""
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
+def guarded(fn):
+    """Run one request on the GPU at a time; show a failure as a failure."""
+    def run(*args):
+        import torch
+
+        with GPU:
+            try:
+                return fn(*args)
+            except RuntimeError as exc:
+                if isinstance(exc, torch.cuda.OutOfMemoryError):
+                    torch.cuda.empty_cache()
+                    msg = "Out of GPU memory on this request. Try again, or ask about fewer pages."
+                else:
+                    msg = f"Error: {exc}"
+                n_out = {"run_ask": 4, "run_check": 3, "run_audit": 2, "run_pdf": 3}[fn.__name__]
+                return (msg, *[[] if i == 0 else "" for i in range(n_out - 1)])
+    run.__name__ = fn.__name__
+    return run
 PAPERS = [ANY] + sorted({e["paper_id"] for e in system.elements})
 
 
@@ -58,36 +90,42 @@ CHECK_EXAMPLES, AUDIT_EXAMPLES = claim_examples()
 def show(el: dict | None):
     if not el:
         return []
-    return [(Image.open(system.data_dir / el["image_path"]), f"{el['paper_id']} · {el['caption'][:120]}")]
+    return [(Image.open(system.data_dir / el["image_path"]), f"{cite(el)} · {el['caption'][:100]}")]
 
 
+@guarded
 def run_ask(question: str, language: str):
     if not question.strip():
         return "Ask a question about the papers.", [], "", ""
     r = system.ask(question, LANGS[language])
+    sources = "; ".join(cite(c) for c in r.cited)
+    shown = f"{r.answer}\n\n**Source:** {sources}" if sources else r.answer
     gallery = [g for c in r.cited for g in show(c)]
-    cards = "\n\n".join(f"**{c['element_id']}** ({c['kind']})\n\n```\n{c['card'][:1500]}\n```" for c in r.cited)
+    cards = "\n\n".join(f"**{cite(c)}** ({c['kind']})\n\n```\n{c['card'][:1500]}\n```" for c in r.cited)
     trace = f"Question in English: {r.question_en}\n" + "\n".join(r.steps)
     if r.answer_en and r.answer_en != r.answer:
         trace += f"\nEnglish answer: {r.answer_en}"
-    return r.answer, gallery, cards, trace
+    return shown, gallery, cards, trace
 
 
+@guarded
 def run_check(claim: str, paper: str):
     if not claim.strip():
         return "Paste a claim about a result.", [], ""
     c = system.check(claim, None if paper == ANY else paper)
-    return f"### {MARK[c.verdict]}\n\n{c.reason}", show(c.evidence), "\n".join(c.steps)
+    where = f"\n\n**Checked on:** {cite(c.evidence)}" if c.evidence else ""
+    return f"### {MARK[c.verdict]}\n\n{c.reason}{where}", show(c.evidence), "\n".join(c.steps)
 
 
+@guarded
 def run_audit(paragraph: str, paper: str):
     if not paragraph.strip():
         return "Paste a summary, abstract or post about one of the papers.", []
     results = system.audit(paragraph, None if paper == ANY else paper)
     if not results:
         return "No sentence in this text states a result that a figure could show.", []
-    rows = [f"| {i} | {r.claim[:160]} | {MARK[r.verdict].split(':')[0]} | {r.reason[:160]} | "
-            f"{r.evidence['element_id'] if r.evidence else '-'} |" for i, r in enumerate(results, 1)]
+    rows = [f"| {i} | {cell(r.claim[:160])} | {MARK[r.verdict].split(':')[0]} | {cell(r.reason[:160])} | "
+            f"{cite(r.evidence) if r.evidence else '-'} |" for i, r in enumerate(results, 1)]
     counts = {v: sum(r.verdict == v for r in results) for v in MARK}
     head = (f"**{len(results)} claims checked:** {counts['SUPPORTED']} supported, "
             f"{counts['REFUTED']} refuted, {counts['UNCLEAR']} unclear.\n\n")
@@ -99,6 +137,7 @@ def run_audit(paragraph: str, paper: str):
 _uploads: dict[str, uploaded.Document] = {}
 
 
+@guarded
 def run_pdf(path: str | None, question: str, language: str):
     if not path:
         return "Upload a PDF first.", [], ""

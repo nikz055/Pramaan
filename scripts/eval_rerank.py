@@ -179,11 +179,16 @@ def main() -> int:
         saver.push(message=f"rerank {args.split}: done")
 
     summary = score(questions, cands, cache, {e["element_id"]: e["kind"] for e in elements}, dev_choice)
+    if summary:
+        summary["n_questions"] = len(questions)
+        done = summary.get("n", 0)
+        print(f"\n{done} of {len(questions)} {args.split} questions fully scored"
+              + ("" if done == len(questions) else " -- INCOMPLETE: not a result for the whole split"))
     if summary and args.split == "dev":
         best = max(rerank.METHODS, key=lambda m: (summary["methods"][m]["within_top1"], m == "patram"))
         summary["chosen"] = best
         print(f"\nchosen on dev for test: {best}")
-    if summary:
+    if summary and not args.score_only:   # only the GPU run writes the summary (run_gpu.sh's step_once checks it)
         (args.out_dir / f"a6_rerank_{args.split}.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return 0
 

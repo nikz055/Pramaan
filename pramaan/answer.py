@@ -71,6 +71,12 @@ def build_prompt(question: str, evidence: list[Evidence], card_chars: int = 2500
     return "Evidence:\n\n" + "\n\n".join(parts) + f"\n\nQuestion: {question.strip()}\n\n{STYLES[style]}"
 
 
+def refuses(reply: str) -> bool:
+    """A reply that begins with NOT FOUND, however long ("NOT FOUND. The evidence only shows ...").
+    Used by the demo; the evaluation scores with parse() as it was when the runs were made."""
+    return reply.strip().upper().startswith(ABSTAIN)
+
+
 def parse(reply: str, evidence: list[Evidence]) -> Parsed:
     text = reply.strip()
     if ABSTAIN.lower() in text.lower() and len(text) < 40:

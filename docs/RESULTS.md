@@ -86,6 +86,11 @@ reply NOT FOUND). Kaggle 2×T4, greedy decoding.
 | lenient ("NOT FOUND only if none of the evidence is about the question") | 1.00 | 0.326 | 0.58 |
 | **direct** ("if the evidence is about a different topic, reply NOT FOUND") | 0.92 | **0.363** | 0.75 |
 
+Reproducibility note: the reply file of this run (`results/tune_prompt.jsonl`)
+was not kept, so `eval.py` cannot reprint this table; it re-runs on a GPU with
+`python scripts/tune_prompt.py --n 12`. It only chose the wording; no reported
+result depends on it.
+
 "direct" is the default from here on. Twelve questions is a small sample: the
 point is the size of the gap, not the exact numbers. The strict wording makes
 Patram refuse even when it is looking at the right figure, and no wording gets

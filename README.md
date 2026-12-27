@@ -78,12 +78,12 @@ Details and caveats: [docs/RESULTS.md](docs/RESULTS.md).
 | | Question | Status |
 |---|---|---|
 | M1 | Can Patram run on a free GPU? | Yes: Kaggle 2×T4, FP16, median 11 s per figure or table |
-| A1 | What should represent a figure in the index? | Caption-only BM25: R@5 0.731 (95% CI 0.695-0.764); tables worst (0.626). Card rows pending |
+| A1 | What should represent a figure in the index? | **Caption + Patram card: R@5 0.868** (95% CI 0.839-0.896) vs caption only 0.731 (0.695-0.764), +13.7 points (CI +10.4 to +17.2), test, 547 questions. Tables: 0.626 -> 0.892 |
 | A2 | What should Patram read when answering? | Running |
 | A3 | Abstention-driven vs fixed search depth | Running |
 | A4 | Hindi and Malayalam questions | Running |
 | A5 | Can it catch a wrong claim about a paper's own figure? One-step vs read-then-judge | Running (70 claim pairs, 42 verified) |
-| A6 | Does Patram re-ranking pick the right figure? | Running (BM25 within paper: 62.3% top-1; GPT-4o in the SPIQA paper: 85.6%) |
+| A6 | Does Patram re-ranking pick the right figure? | **Dev:** top-1 within paper 70.6% -> 81.5% (+10.9, CI +1.7 to +20.2), 119 questions; test running |
 
 Found while building (dev questions only, n=12): with a strict "answer only
 from the evidence" instruction Patram refused 67% of questions even when shown
@@ -97,7 +97,7 @@ together.
 pip install -e ".[dev]"
 python scripts/prepare_spiqa.py   # SPIQA test-A, pinned revision (~450 MB)
 python eval.py                    # every table, from results/ (no GPU)
-pytest                            # 79 unit tests
+pytest                            # unit tests
 ```
 
 GPU steps (Patram cards, answers, Param2-Embedding, IndicTrans2) run in one
@@ -147,10 +147,12 @@ paper. No cards are built for uploads. This path has not been evaluated.
   verified ones.
 - **Read-then-judge covers numbers and comparison words only**, the kinds of
   error A5 plants. Other claims fall back to the one-step verdict.
-- **Citations name a paper and a figure, not a page** for the 118 SPIQA
-  papers: their figure crops carry no page numbers. Uploaded papers are cited
-  by page, but that path is unmeasured and reads no scanned text (no OCR
-  besides what Patram sees in the page image).
+- **Page numbers come from matching captions in the arXiv PDFs**
+  (`scripts/locate_pages.py`): 1,111 of 1,115 elements placed (993 by caption
+  text, 118 by a "Figure N:" label); 4 are shown as "page unknown". A check of
+  30 sampled elements against page thumbnails, by an AI assistant, found 28
+  matches and 2 unsure (`annotations/pages_check.csv`). The uploaded-paper
+  tab cites pages too but is unmeasured.
 - **Different setups from published results.** SPIQA's models see all of a
   paper's images at once and are scored by a GPT-4o judge; we report ROUGE-L,
   which anyone can re-run.

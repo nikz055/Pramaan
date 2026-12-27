@@ -20,6 +20,7 @@ page. The only page-level path is the demo's PDF upload, which is unmeasured.
 | Feature | Code | Evaluated by |
 |---|---|---|
 | Evidence cards: Patram reads each figure/table once (table -> Markdown, chart/diagram -> JSON, photo -> one sentence) | `pramaan/cards.py`, `scripts/build_cards.py` | card length/truncation in `results/cards.jsonl` |
+| Page of each element, from captions found in the arXiv PDFs | `pramaan/pages.py`, `scripts/locate_pages.py` | coverage + `annotations/pages_check.csv` |
 | Search over caption + card, all papers at once (BM25, optional Param2-Embedding, RRF) | `pramaan/retrieve.py`, `pramaan/encoders.py` | A1 `scripts/eval_retrieval.py` |
 | Patram re-ranks the top 5 by yes-probability, one forward pass per image | `pramaan/rerank.py`, `patram.yes_probability` | A6 `scripts/eval_rerank.py` |
 | Cited answers or NOT FOUND; widen top 1 -> 3 -> 6 on NOT FOUND | `pramaan/answer.py`, `pramaan/pipeline.py` | A2/A3 `scripts/eval_answers.py` |
@@ -63,6 +64,9 @@ page. The only page-level path is the demo's PDF upload, which is unmeasured.
   see all of a paper's images at once.
 - Measured so far (do not round up or reword):
   - caption-only BM25, test: R@5 0.731 (95% CI 0.695-0.764), within-paper top-1 62.3%
+  - caption + Patram card BM25, test: R@5 0.868 (0.839-0.896), +13.7 points (CI +10.4 to +17.2);
+    tables 0.626 -> 0.892
+  - page numbers: 1,111 of 1,115 elements placed; 28 of 30 sampled confirmed, 2 unsure (AI check)
   - Patram re-ranking, **dev**: within-paper top-1 70.6% -> 81.5%; test pending
   - A5 test set: 70 claim pairs, 42 verified (twin really wrong *and* the
     figure can settle the claim); labels in `annotations/a5_twin_check.csv`,

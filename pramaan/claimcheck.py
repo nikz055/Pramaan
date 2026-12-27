@@ -85,6 +85,9 @@ from . import claims as _claims  # noqa: E402
 
 BLANK = "___"
 NUMBER_READ = re.compile(r"-?\d+(?:\.\d+)?")
+# Numbers that name a place, not a value: "Table 2", "Fig. 3", "[E1]", "Eq. (4)", "row 2".
+NOT_A_VALUE = re.compile(r"\[?\bE\d+\]?|\b(?:table|figure|fig\.?|eq\.?|equation|section|row|column|col\.?)"
+                         r"\s*\(?\d+\)?", re.I)
 NUMBER_TOLERANCE = 0.05     # relative; A5's planted changes are 20% or more
 NUMBER_INSTRUCTION = (
     "Fill each blank ({blank}) with the value the evidence shows, in order. Reply with the values "
@@ -153,7 +156,7 @@ def same_number(claimed: str, read: float, tolerance: float = NUMBER_TOLERANCE) 
 
 
 def judge_numbers(c: Cloze, reply: str) -> str:
-    read = [float(x) for x in NUMBER_READ.findall(reply)]
+    read = [float(x) for x in NUMBER_READ.findall(NOT_A_VALUE.sub(" ", reply))]
     if not read:
         return UNCLEAR
     for i, claimed in enumerate(c.numbers):
