@@ -99,14 +99,73 @@ def load(model_id: str = MODEL_ID, dtype: str = "auto", token: str | None = None
     return model, processor
 
 
+def _inputs(model, processor, prompt: str, images=(), history=()):
+    messages = build_messages(prompt, len(images), history)
+    text = processor.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    kwargs = {"images": list(images)} if images else {}
+    return processor(text=text, return_tensors="pt", **kwargs).to(model.device)
+
+
+YES_WORDS = ("Yes", "yes", "YES", " Yes", " yes")
+NO_WORDS = ("No", "no", "NO", " No", " no")
+
+
+def yes_no_ids(tokenizer) -> tuple[list[int], list[int]]:
+    """First-token ids of the ways a reply can start with Yes or No."""
+    def first(words):
+        ids = []
+        for w in words:
+            toks = tokenizer.encode(w, add_special_tokens=False)
+            if toks and toks[0] not in ids:
+                ids.append(toks[0])
+        return ids
+    yes, no = first(YES_WORDS), first(NO_WORDS)
+    shared = set(yes) & set(no)
+    return [i for i in yes if i not in shared], [i for i in no if i not in shared]
+
+
+def yes_share(p_yes: float, p_no: float) -> float:
+    """P(yes) / (P(yes) + P(no)); 0.5 when the model puts no weight on either."""
+    total = p_yes + p_no
+    return p_yes / total if total > 0 else 0.5
+
+
+@dataclass
+class Score:
+    p_yes: float      # yes / (yes + no) for the first reply token
+    seconds: float
+
+
+def yes_probability(model, processor, prompt: str, images=()) -> Score:
+    """How strongly Patram's first reply token is Yes rather than No: one
+    forward pass, no text generated. Used to re-rank retrieved figures."""
+    import torch
+
+    inputs = _inputs(model, processor, prompt, images)
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+    start = time.perf_counter()
+    with torch.inference_mode():
+        try:
+            out = model.generate(**inputs, max_new_tokens=1, do_sample=False,
+                                 output_logits=True, output_scores=True, return_dict_in_generate=True)
+            steps = getattr(out, "logits", None) or out.scores
+            logits = steps[0][0]
+        except Exception:   # a model whose generate cannot return logits: read the forward pass
+            logits = model(**inputs).logits[0, -1]
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+    seconds = time.perf_counter() - start
+    probs = torch.softmax(logits.float(), dim=-1)
+    yes, no = yes_no_ids(processor.tokenizer)
+    return Score(yes_share(float(probs[yes].sum()), float(probs[no].sum())), seconds)
+
+
 def ask(model, processor, prompt: str, images=(), history=(), max_new_tokens: int = 2048) -> Answer:
     """Ask one question about zero or more PIL images and time the answer."""
     import torch
 
-    messages = build_messages(prompt, len(images), history)
-    text = processor.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    kwargs = {"images": list(images)} if images else {}
-    inputs = processor(text=text, return_tensors="pt", **kwargs).to(model.device)
+    inputs = _inputs(model, processor, prompt, images, history)
 
     if torch.cuda.is_available():
         torch.cuda.synchronize()

@@ -45,6 +45,10 @@ step prepare     python scripts/prepare_spiqa.py
 step_once results/check_dense_dev.json \
   dense-check    python scripts/eval_retrieval.py --split dev --dense param2 --out results/check_dense_dev.json
 step cards       python scripts/build_cards.py
+# A6 on dev first: it chooses how Patram's scores re-order the search results,
+# which the answers step (setting rerank1/image+card) and the test run then use.
+step_once results/a6_rerank_dev.json \
+  rerank-dev     python scripts/eval_rerank.py --split dev
 step answers     python scripts/eval_answers.py --n 150
 step_once results/a1_retrieval.json \
   retrieval      python scripts/eval_retrieval.py --dense param2 --out results/a1_retrieval.json
@@ -57,4 +61,6 @@ step_once results/a5_claims_dev.json \
   claims-dev     python scripts/eval_claims.py --split dev --pairs 15
 step_once results/a5_claims_test.json \
   claims         python scripts/eval_claims.py --split test --pairs 70
+step_once results/a6_rerank_test.json \
+  rerank         python scripts/eval_rerank.py --split test
 log "all steps attempted"
