@@ -97,7 +97,7 @@ together.
 pip install -e ".[dev]"
 python scripts/prepare_spiqa.py   # SPIQA test-A, pinned revision (~450 MB)
 python eval.py                    # every table, from results/ (no GPU)
-pytest                            # 70 unit tests
+pytest                            # 79 unit tests
 ```
 
 GPU steps (Patram cards, answers, Param2-Embedding, IndicTrans2) run in one
@@ -127,6 +127,13 @@ results/     result files the tables are computed from
 docs/        PLAN (milestones), RESULTS (numbers and caveats), KAGGLE (GPU runs)
 ```
 
+## Your own paper (demo only)
+
+The demo's fourth tab takes an uploaded PDF: pages are rendered and their text
+layer read (pypdfium2), BM25 picks 4 pages, Patram re-ranks them by looking at
+each page, then answers citing **page numbers** or says it is not in the
+paper. No cards are built for uploads. This path has not been evaluated.
+
 ## Known limits
 
 - **Cut-off cards.** 82% of chart cards and 80% of diagram cards reach the
@@ -140,8 +147,10 @@ docs/        PLAN (milestones), RESULTS (numbers and caveats), KAGGLE (GPU runs)
   verified ones.
 - **Read-then-judge covers numbers and comparison words only**, the kinds of
   error A5 plants. Other claims fall back to the one-step verdict.
-- **Citations name a paper and a figure, not a page**: SPIQA's figure crops
-  carry no page numbers.
+- **Citations name a paper and a figure, not a page** for the 118 SPIQA
+  papers: their figure crops carry no page numbers. Uploaded papers are cited
+  by page, but that path is unmeasured and reads no scanned text (no OCR
+  besides what Patram sees in the page image).
 - **Different setups from published results.** SPIQA's models see all of a
   paper's images at once and are scored by a GPT-4o judge; we report ROUGE-L,
   which anyone can re-run.

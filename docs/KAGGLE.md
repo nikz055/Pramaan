@@ -125,10 +125,11 @@ upload it, or pull it once it is committed):
 
 ```python
 !python scripts/prepare_spiqa.py
-!pip install -q "gradio>=5,<6"
+!pip install -q "gradio>=5,<6" pypdfium2
 !python app.py
 ```
 
 It prints a `gradio.live` link that works for 72 hours. Patram loads once
 (about a minute); each answer takes 4-15 s depending on how far the cascade
-widens.
+widens. The "Your own paper" tab reads up to 40 pages of an uploaded PDF and
+re-ranks 4 pages per question (untimed so far).

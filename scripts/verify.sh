@@ -15,7 +15,12 @@ check() {
 }
 
 check "byte-compile pramaan/ scripts/ app.py eval.py" "$PY" -m compileall -q pramaan scripts app.py eval.py
-check "shell syntax" bash -n scripts/run_gpu.sh
+check "shell syntax" bash -n scripts/run_gpu.sh scripts/verify.sh
+if "$PY" -m ruff --version > /dev/null 2>&1; then
+  check "ruff lint" "$PY" -m ruff check .
+else
+  echo "skip  ruff (pip install ruff)"
+fi
 check "unit tests" "$PY" -m pytest -q
 if [ -f data/processed/elements.jsonl ]; then
   check "eval.py reprints every table" "$PY" eval.py

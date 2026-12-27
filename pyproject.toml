@@ -19,12 +19,23 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "ruff", "pypdfium2"]
 # IndicTrans2 pre- and post-processing (M7). After installing, re-pin
 # transformers==4.57.6 in case this pulls a different version.
 lang = ["IndicTransToolkit"]
 # Demo (M8). Below 6: Patram needs huggingface-hub < 1.0, Gradio 6 needs >= 1.16.
-demo = ["gradio>=5,<6"]
+demo = ["gradio>=5,<6", "pypdfium2"]
 
 [tool.setuptools.packages.find]
 include = ["pramaan*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+# pyflakes and syntax errors, bugbear, import order. Broad `except` is allowed
+# only where the error is printed (checkpoint uploads, optional translation).
+select = ["E4", "E7", "E9", "F", "B", "I"]
+# zip(strict=True) would change behaviour in GPU code that cannot be re-tested before the deadline
+ignore = ["B905"]

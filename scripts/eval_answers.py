@@ -148,6 +148,7 @@ def main() -> int:
         return 0
 
     from PIL import Image
+
     from pramaan import patram
 
     elements = spiqa.read_jsonl(args.processed / "elements.jsonl")

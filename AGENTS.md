@@ -13,9 +13,9 @@ larger unverified one; no rewrites or speculative features.
 
 ## What Pramaan does (feature map)
 
-The corpus is fixed: SPIQA test-A, 118 papers, 1,115 figure/table crops, 666
-questions. There is no PDF upload or page parsing; citations name a paper and
-a figure or table, not a page.
+The evaluated corpus is fixed: SPIQA test-A, 118 papers, 1,115 figure/table
+crops, 666 questions; its citations name a paper and a figure or table, not a
+page. The only page-level path is the demo's PDF upload, which is unmeasured.
 
 | Feature | Code | Evaluated by |
 |---|---|---|
@@ -26,7 +26,8 @@ a figure or table, not a page.
 | Claim check, read then judge: numbers blanked, comparison word as "[a or b]", Patram fills in, code compares | `pramaan/claimcheck.py`, `Pramaan.check` | A5 `scripts/eval_claims.py` |
 | Summary audit: every result sentence checked separately | `Pramaan.audit` | via A5 |
 | Hindi/Malayalam: IndicTrans2 with numbers, units, LaTeX and terms masked | `pramaan/translate.py` | A4 `scripts/eval_language.py` |
-| Demo: Ask, Check a claim, Audit a summary | `app.py` (presentation only) | run it, see below |
+| Your own paper: upload a PDF, pages rendered, BM25 + Patram page re-rank, answer citing pages | `pramaan/uploaded.py`, `Pramaan.ask_pdf` | not evaluated (demo only) |
+| Demo: Ask, Check a claim, Audit a summary, Your own paper | `app.py` (presentation only) | run it, see below |
 | Every table without a GPU | `eval.py` | |
 | GPU runs on Kaggle 2xT4, resumable through a private HF dataset | `scripts/run_gpu.sh`, `pramaan/checkpoint.py` | `docs/KAGGLE.md` |
 
@@ -81,8 +82,8 @@ a figure or table, not a page.
 3. Make the smallest complete change. No unrelated refactors.
 4. Any bug found becomes a test.
 5. Run `bash scripts/verify.sh` before calling anything done. It runs the
-   unit tests, a byte-compile of every module, a syntax check of the shell
-   scripts, and `eval.py` (every table from the committed results).
+   unit tests, ruff, a byte-compile of every module, a syntax check of the
+   shell scripts, and `eval.py` (every table from the committed results).
 6. GPU-dependent code cannot be tested locally. Say so, and say how it will
    be checked (a dev run on Kaggle before the test run).
 7. Report what changed, what you ran, the actual output, and what is still

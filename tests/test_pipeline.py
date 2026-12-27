@@ -60,3 +60,30 @@ def test_check_widens_on_unclear_and_audit_keeps_result_sentences(tmp_path, monk
     monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply("higher"))
     out = system.audit("We study ranking. Our model has higher accuracy than BERT. Thanks to all.", paper_id="b")
     assert [r.claim for r in out] == ["Our model has higher accuracy than BERT."]
+
+
+def test_ask_pdf_translates_in_and_out_and_uses_patram(tmp_path, monkeypatch):
+    from pramaan import patram, uploaded
+
+    processed = tmp_path / "processed"
+    processed.mkdir()
+    write(processed / "elements.jsonl", [{"element_id": "a-T1", "paper_id": "a", "caption": "c", "kind": "table",
+                                          "image_path": "x"}])
+    system = Pramaan(processed=processed, cards_path=tmp_path / "none.jsonl", translate_questions=False)
+
+    class Translator:
+        def translate(self, texts, src, tgt):
+            return [f"{tgt}:{t}" for t in texts]
+
+    class Reply:
+        text, seconds = "Page two says 5 [E1].", 0.1
+
+    class Score:
+        p_yes, seconds = 0.8, 0.1
+
+    system.translator = Translator()
+    monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply())
+    monkeypatch.setattr(patram, "yes_probability", lambda *a, **k: Score())
+    doc = uploaded.Document("d", [uploaded.Page(1, "intro", "i1"), uploaded.Page(2, "en:Frage results", "i2")], 2)
+    shown, result, q_en = system.ask_pdf(doc, "Frage", "hi")
+    assert q_en == "en:Frage" and result.pages == [2] and shown == "hi:Page two says 5."
