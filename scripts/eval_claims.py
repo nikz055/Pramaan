@@ -11,6 +11,10 @@ UNCLEAR. Settings:
   paper/cascade       as a user would meet the claim: "Table 2" references
                       removed, the paper's figures searched with BM25, and the
                       top match checked; on UNCLEAR the next, up to 3
+  twostep/image+card  read, then judge (pramaan/claimcheck.py): Patram fills in the
+                      claim's blanked numbers and picks its comparison word from
+                      the cited figure (image + card); code compares
+  paper/twostep       the same, on the paper/cascade search
 
 Scores: accuracy; detection (planted errors called REFUTED); false alarms
 (true claims called REFUTED); "supported bias" (planted errors called
@@ -38,7 +42,8 @@ from pramaan import claimcheck, claims, metrics, retrieve, spiqa  # noqa: E402
 from pramaan.answer import Evidence  # noqa: E402
 from pramaan.checkpoint import Checkpoint  # noqa: E402
 
-VARIANTS = ["oracle/image+card", "oracle/image", "oracle/card", "paper/cascade"]
+VARIANTS = ["oracle/image+card", "oracle/image", "oracle/card", "paper/cascade",
+            "twostep/image+card", "paper/twostep"]
 FIGURE_KINDS = {"plot", "schematic", "photo", "other"}
 
 
@@ -87,7 +92,7 @@ def score(rows: list[dict]) -> dict:
             "unclear": metrics.mean([r["verdict"] == "UNCLEAR" for r in rs]),
             "pair_both": metrics.mean(both),
         }
-        if v == "paper/cascade":
+        if v.startswith("paper/"):
             s["evidence_hit"] = metrics.mean([r["evidence"][-1] == r["element_id"] for r in rs if r["evidence"]])
             s["calls"] = metrics.mean([len(r["steps"]) for r in rs])
         summary[v] = s
@@ -105,10 +110,11 @@ def score(rows: list[dict]) -> dict:
         print(f"| {v} | {det(lambda r: r['perturbation'] == 'number')} | "
               f"{det(lambda r: r['perturbation'] == 'direction')} | {det(lambda r: r['kind'] == 'table')} | "
               f"{det(lambda r: r['kind'] in FIGURE_KINDS)} |")
-    if "paper/cascade" in summary:
-        s = summary["paper/cascade"]
-        print(f"\npaper/cascade: the deciding figure was the cited one for {pct(s['evidence_hit'])}% of claims; "
-              f"{s['calls']:.2f} Patram calls per claim on average.")
+    for v in ("paper/cascade", "paper/twostep"):
+        if v in summary:
+            s = summary[v]
+            print(f"\n{v}: the deciding figure was the cited one for {pct(s['evidence_hit'])}% of claims; "
+                  f"{s['calls']:.2f} figures tried per claim on average.")
     return summary
 
 
@@ -161,12 +167,51 @@ def main() -> int:
         reply = patram.ask(model, processor, claimcheck.build_prompt(text, ev), images, max_new_tokens=64)
         return claimcheck.parse(reply.text), reply
 
+    readings: dict[tuple[str, str], tuple[str, float]] = {}
+
+    def two_step(text: str, eid: str):
+        """Read-then-judge on one figure (image + card). Identical prompts (a
+        claim and its changed copy) are read once: decoding is greedy."""
+        ev = [Evidence(eid, el[eid]["caption"], card(eid), True)]
+        spent = [0.0]
+
+        def read(prompt: str) -> str:
+            if (eid, prompt) not in readings:
+                image = Image.open(args.data_dir / el[eid]["image_path"]).convert("RGB")
+                reply = patram.ask(model, processor, prompt, [image], max_new_tokens=32)
+                readings[(eid, prompt)] = (reply.text, reply.seconds)
+                spent[0] += reply.seconds
+            return readings[(eid, prompt)][0]
+
+        verdict, _ = claimcheck.two_step(text, ev, read)
+        if verdict is None:        # nothing to blank: the one-step check
+            verdict, reply = check(text, eid, True, True)
+            return verdict, reply.text, reply.seconds
+        return verdict, verdict.reason, spent[0]
+
     for i, c in enumerate(claim_set, 1):
         for v in variants:
             if (c["claim_id"], v) in done:
                 continue
             steps, evidence = [], []
-            if v.startswith("oracle/"):
+            if v == "twostep/image+card":
+                verdict, text, seconds = two_step(c["claim"], c["element_id"])
+                steps.append(f"{c['element_id']}: {verdict.verdict}")
+                evidence = [c["element_id"]]
+            elif v == "paper/twostep":
+                query = claims.strip_references(c["claim"])
+                ranked = [e for e in (ids[j] for j in retrieve.rank(bm25.scores(query)))
+                          if el[e]["paper_id"] == c["paper_id"]][:3]
+                seconds, text = 0.0, ""
+                verdict = claimcheck.Verdict(claimcheck.UNCLEAR, "no figures in this paper")
+                for eid in ranked:
+                    verdict, text, spent = two_step(query, eid)
+                    seconds += spent
+                    steps.append(f"{eid}: {verdict.verdict}")
+                    evidence.append(eid)
+                    if verdict.verdict != claimcheck.UNCLEAR:
+                        break
+            elif v.startswith("oracle/"):
                 image, with_card = "image" in v, "card" in v
                 verdict, reply = check(c["claim"], c["element_id"], image, with_card)
                 steps.append(f"{c['element_id']}: {verdict.verdict}")

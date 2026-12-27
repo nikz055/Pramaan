@@ -48,10 +48,15 @@ def test_check_widens_on_unclear_and_audit_keeps_result_sentences(tmp_path, monk
     monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply(next(replies)))
     system = Pramaan(data_dir=tmp_path, processed=processed, cards_path=tmp_path / "none.jsonl",
                      translate_questions=False)
-    c = system.check("Accuracy of our model reaches 85.3% (Table 2).", paper_id="b")
+    c = system.check("Accuracy of our model reaches 85.3% (Table 2).", paper_id="b", method="onestep")
     assert c.verdict == "REFUTED" and c.reason == "The table shows 68.2."
     assert len(c.steps) == 2 and c.evidence["element_id"] in {"b-Figure1", "b-Table2"}
 
-    monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply("SUPPORTED. Yes."))
+    replies = iter(["UNCLEAR", "68.2"])               # read, then judge: blanked number read as 68.2
+    monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply(next(replies)))
+    c = system.check("Accuracy of our model reaches 85.3% (Table 2).", paper_id="b")
+    assert c.verdict == "REFUTED" and "68.2" in c.reason and "85.3" in c.reason and len(c.steps) == 2
+
+    monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply("higher"))
     out = system.audit("We study ranking. Our model has higher accuracy than BERT. Thanks to all.", paper_id="b")
     assert [r.claim for r in out] == ["Our model has higher accuracy than BERT."]

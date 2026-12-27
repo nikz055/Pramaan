@@ -56,11 +56,11 @@ step_once results/a4_language.json \
   lang-deps      bash -c "pip install -q IndicTransToolkit && pip install -q transformers==4.57.6"
 step_once results/a4_language.json \
   language       python scripts/eval_language.py
-# A5: dev papers first, to see the prompt behave before the test claims.
-step_once results/a5_claims_dev.json \
-  claims-dev     python scripts/eval_claims.py --split dev --pairs 15
-step_once results/a5_claims_test.json \
-  claims         python scripts/eval_claims.py --split test --pairs 70
+# A5: dev papers first, to see the prompts behave before the test claims.
+# Always run: the script skips replies already stored, so a later session adds
+# only new settings (such as the two-step check) to the same claims.
+step claims-dev  python scripts/eval_claims.py --split dev --pairs 15
+step claims      python scripts/eval_claims.py --split test --pairs 70
 step_once results/a6_rerank_test.json \
   rerank         python scripts/eval_rerank.py --split test
 log "all steps attempted"

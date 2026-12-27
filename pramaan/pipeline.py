@@ -11,8 +11,10 @@ question (English, Hindi or Malayalam)
 
 claim (check) or paragraph (audit), English
   -> "Table 2" style references removed, BM25 over the chosen paper's figures
-  -> Patram checks the top match (image + card): SUPPORTED / REFUTED / UNCLEAR,
-     moving to the next match on UNCLEAR, up to 3
+  -> read, then judge (A5 two-step): Patram fills in the claim's blanked numbers
+     and picks its comparison word from the top match (image + card), and code
+     compares the reading with the claim: SUPPORTED / REFUTED / UNCLEAR; a claim
+     with neither is asked directly. On UNCLEAR the next match, up to 3
 """
 from __future__ import annotations
 
@@ -129,9 +131,10 @@ class Pramaan:
         cited = [{**self.by_id[e], "card": self.card(e)} for e in cited_ids]
         return Result(question, q_en, shown, answer_en, parsed.abstained, cited, steps)
 
-    def check(self, claim: str, paper_id: str | None = None, max_tries: int = 3) -> Check:
-        """Check one claim against the best-matching figures, widening on UNCLEAR."""
-        from PIL import Image
+    def check(self, claim: str, paper_id: str | None = None, max_tries: int = 3,
+              method: str = "twostep") -> Check:
+        """Check one claim against the best-matching figures, widening on UNCLEAR.
+        method "twostep" reads then judges; "onestep" asks for the verdict."""
         from . import patram
 
         query = claims.strip_references(claim)
@@ -139,11 +142,20 @@ class Pramaan:
         for eid in self.search(query, k=max_tries, paper_id=paper_id):
             el = self.by_id[eid]
             ev = [answer.Evidence(eid, el["caption"], self.card(eid), True)]
-            image = Image.open(self.data_dir / el["image_path"]).convert("RGB")
-            reply = patram.ask(self.model, self.processor, claimcheck.build_prompt(query, ev), [image],
-                               max_new_tokens=64)
-            verdict = claimcheck.parse(reply.text)
-            steps.append(f"{eid}: {verdict.verdict} ({reply.seconds:.1f} s)")
+            image = self.image(el)
+            spent = [0.0]
+
+            def read(prompt: str) -> str:
+                reply = patram.ask(self.model, self.processor, prompt, [image], max_new_tokens=32)
+                spent[0] += reply.seconds
+                return reply.text
+
+            verdict = claimcheck.two_step(query, ev, read)[0] if method == "twostep" else None
+            if verdict is None:
+                reply = patram.ask(self.model, self.processor, claimcheck.build_prompt(query, ev), [image],
+                                   max_new_tokens=64)
+                verdict, spent[0] = claimcheck.parse(reply.text), reply.seconds
+            steps.append(f"{eid}: {verdict.verdict} ({spent[0]:.1f} s)")
             if verdict.verdict != claimcheck.UNCLEAR:
                 break
         evidence = {**self.by_id[eid], "card": self.card(eid)} if eid else None
