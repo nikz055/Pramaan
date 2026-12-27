@@ -87,3 +87,28 @@ def test_ask_pdf_translates_in_and_out_and_uses_patram(tmp_path, monkeypatch):
     doc = uploaded.Document("d", [uploaded.Page(1, "intro", "i1"), uploaded.Page(2, "en:Frage results", "i2")], 2)
     shown, result, q_en = system.ask_pdf(doc, "Frage", "hi")
     assert q_en == "en:Frage" and result.pages == [2] and shown == "hi:Page two says 5."
+
+
+def test_long_not_found_is_an_abstention_and_missing_translator_is_an_error(tmp_path, monkeypatch):
+    import pytest
+    from PIL import Image
+
+    from pramaan import answer, patram
+
+    assert answer.refuses("NOT FOUND. The evidence only shows loss curves.") and not answer.refuses("It is 3.")
+    processed = tmp_path / "processed"
+    processed.mkdir()
+    write(processed / "elements.jsonl", [{"element_id": "a-Table1-1.png", "paper_id": "a", "caption": "BLEU scores",
+                                          "kind": "table", "image_path": "t.png"}])
+    Image.new("RGB", (4, 4)).save(tmp_path / "t.png")
+
+    class Reply:
+        text, seconds = "NOT FOUND. The evidence only shows loss curves for training.", 0.1
+
+    monkeypatch.setattr(patram, "ask", lambda *a, **k: Reply())
+    system = Pramaan(data_dir=tmp_path, processed=processed, cards_path=tmp_path / "none.jsonl",
+                     translate_questions=False, rerank_k=0)
+    r = system.ask("BLEU score?")
+    assert r.abstained and r.cited == [] and r.answer == "Not found in these papers."
+    with pytest.raises(RuntimeError):
+        system.ask("BLEU स्कोर?", "hi")

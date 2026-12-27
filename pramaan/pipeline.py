@@ -24,6 +24,7 @@ from pathlib import Path
 
 from . import answer, claimcheck, claims, retrieve, spiqa
 from . import cards as cards_mod
+from . import pages as pages_mod
 from . import rerank as rerank_mod
 
 CASCADE = [(1, True), (3, True), (6, False)]   # (how many figures, include the top image)
@@ -52,9 +53,13 @@ class Check:
 class Pramaan:
     def __init__(self, data_dir: Path = Path("data/spiqa"), processed: Path = Path("data/processed"),
                  cards_path: Path = Path("results/cards.jsonl"), translate_questions: bool = True,
-                 rerank_k: int = 5, rerank_method: str = "patram"):
+                 rerank_k: int = 5, rerank_method: str = "patram",
+                 pages_path: Path = Path("results/element_pages.jsonl")):
         self.data_dir = data_dir
         self.elements = spiqa.read_jsonl(processed / "elements.jsonl")
+        page_of = pages_mod.load(pages_path)   # PDF page of each element, None if not found
+        for e in self.elements:
+            e["page"] = page_of.get(e["element_id"])
         self.by_id = {e["element_id"]: e for e in self.elements}
         self.cards = cards_mod.load(cards_path) if cards_path.exists() else {}
         self.docs = [f"{e['caption']}\n{self.card(e['element_id'])}" for e in self.elements]
@@ -106,6 +111,7 @@ class Pramaan:
         Returns (answer shown to the user, uploaded.PageAnswer, English question)."""
         from . import patram, uploaded
 
+        self._need_translator(lang)
         q_en = question
         if lang != "en" and self.translator:
             q_en = self.translator.translate([question], lang, "en")[0]
@@ -124,11 +130,16 @@ class Pramaan:
             shown = self.translator.translate([shown], "en", lang)[0]
         return shown, result, q_en
 
+    def _need_translator(self, lang: str) -> None:
+        if lang != "en" and self.translator is None:
+            raise RuntimeError("The translation model is not loaded, so only English questions work right now.")
+
     def ask(self, question: str, lang: str = "en", paper_id: str | None = None) -> Result:
         from PIL import Image
 
         from . import patram
 
+        self._need_translator(lang)
         q_en = question
         if lang != "en" and self.translator:
             q_en = self.translator.translate([question], lang, "en")[0]
@@ -145,6 +156,8 @@ class Pramaan:
             reply = patram.ask(self.model, self.processor, answer.build_prompt(q_en, evidence), images,
                                max_new_tokens=160)
             parsed = answer.parse(reply.text, evidence)
+            if answer.refuses(reply.text):
+                parsed = answer.Parsed("", [], True)
             steps.append(f"top {k}: {'NOT FOUND' if parsed.abstained else 'answered'} ({reply.seconds:.1f} s)")
             if not parsed.abstained:
                 break
@@ -153,6 +166,8 @@ class Pramaan:
         if lang != "en" and self.translator:
             shown = self.translator.translate([shown], "en", lang)[0]
         cited_ids = parsed.cited or ([] if parsed.abstained else [evidence[0].element_id])
+        if not parsed.cited and not parsed.abstained:
+            steps.append(f"no figure cited; showing {evidence[0].element_id}, the top match it was shown")
         cited = [{**self.by_id[e], "card": self.card(e)} for e in cited_ids]
         return Result(question, q_en, shown, answer_en, parsed.abstained, cited, steps)
 

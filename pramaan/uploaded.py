@@ -134,6 +134,8 @@ def ask(doc: Document, question: str, score, generate, k: int = CANDIDATES,
         evidence = [answer.Evidence(f"page {p.number}", f"Page {p.number}", "", True) for p in shown]
         text, seconds = generate(answer_prompt(shown, question), [p.image for p in shown])
         parsed = answer.parse(text, evidence)
+        if answer.refuses(text):
+            parsed = answer.Parsed("", [], True)
         steps.append(f"best {len(shown)} page(s): {'NOT FOUND' if parsed.abstained else 'answered'} "
                      f"({seconds:.1f} s)")
         if not parsed.abstained:

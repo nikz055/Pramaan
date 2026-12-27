@@ -67,3 +67,11 @@ def test_combine_and_two_step_end_to_end():
     v, _ = cc.two_step("Ours reaches 61.2% and is better than BERT.", EV, read)
     assert v.verdict == cc.REFUTED and "61.2" in v.reason
     assert cc.two_step("We describe the dataset.", EV, read) == (None, [])
+
+
+def test_numbers_that_name_a_table_or_citation_are_not_read_as_values():
+    c = cc.cloze("Our model reaches 85.3% accuracy, higher than the baseline.")
+    assert cc.judge_numbers(c, "Table 2 shows 85.3") == cc.SUPPORTED
+    assert cc.judge_numbers(c, "85.3 [E1]") == cc.SUPPORTED
+    assert cc.judge_numbers(c, "In Fig. 3 the value is 68.2") == cc.REFUTED
+    assert cc.judge_numbers(c, "See [E1].") == cc.UNCLEAR   # no value read: never refuted

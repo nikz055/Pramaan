@@ -81,6 +81,8 @@ def verified_pairs(path: Path) -> set[str] | None:
 
 def score_all(rows: list[dict], labels: Path) -> dict:
     """The tables on every claim, then on the verified pairs only."""
+    rows = list({(r.get("claim_id") or (r["pair_id"], r["planted"]), r["variant"]): r
+                 for r in rows}.values())   # one row per claim and setting, the last stored
     summary = score(rows)
     keep = verified_pairs(labels)
     if keep is None or not rows:

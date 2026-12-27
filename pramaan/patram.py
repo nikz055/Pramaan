@@ -151,6 +151,8 @@ def yes_probability(model, processor, prompt: str, images=()) -> Score:
                                  output_logits=True, output_scores=True, return_dict_in_generate=True)
             steps = getattr(out, "logits", None) or out.scores
             logits = steps[0][0]
+        except torch.cuda.OutOfMemoryError:
+            raise
         except Exception:   # a model whose generate cannot return logits: read the forward pass
             logits = model(**inputs).logits[0, -1]
     if torch.cuda.is_available():
