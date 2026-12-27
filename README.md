@@ -4,7 +4,9 @@
 
 Pramaan answers questions across many research papers and shows the figure or
 table each answer comes from. When the papers do not hold the answer, it says
-so instead of guessing. Questions can be asked in English, Hindi or Malayalam.
+so instead of guessing. It also checks claims about a paper (a sentence, or
+every result in a summary) against the paper's own figures. Questions can be
+asked in English, Hindi or Malayalam.
 
 Built for Track 2 ("Read, then retrieve") of the Patram Innovision Hackathon by
 BharatGen. Figures and tables are read by
@@ -24,6 +26,8 @@ question (en / hi / ml)
 search over every figure and table of every paper
   │  BM25 (+ Param2-Embedding) over caption + Patram "evidence card"
   ▼
+Patram re-ranks the top 5 by looking at each image (yes-probability)
+  ▼
 abstention-driven answering with Patram
   │  top 1 figure (image + card) ─NOT FOUND→ top 3 ─NOT FOUND→ top 6
   ▼
@@ -31,6 +35,14 @@ answer with citations [E1], or "not in these papers"
   │  translated back, masked spans restored
   ▼
 answer + the cited figure, its card, and the search trace
+
+claim, or every result sentence of a summary
+  │  "Table 2" references removed; search within the chosen paper
+  ▼
+read, then judge: numbers blanked, "higher" -> "[higher or lower]";
+Patram fills them in from the figure, code compares with the claim
+  ▼
+SUPPORTED / REFUTED / UNCLEAR, with the figure and what Patram read
 ```
 
 1. **Evidence cards.** Patram reads each figure and table once and writes a
@@ -44,7 +56,14 @@ answer + the cited figure, its card, and the search trace
    cites it, or replies NOT FOUND.
 4. **Abstention-driven search.** Start with the single best match; widen only
    when Patram says the evidence does not answer.
-5. **Language layer.** Hindi and Malayalam questions are matched with
+5. **Patram re-ranks.** Search proposes the top 5 figures; Patram sees each
+   image and the share of "Yes" in its first reply token re-orders them. One
+   forward pass per figure, nothing generated.
+6. **Claim checking, read then judge.** Patram never sees the value it is
+   checking: a true claim and a copy with that number or word changed give it
+   the same question, so its reading cannot lean towards "supported" (the
+   bias MuSciClaims reports for most vision-language models).
+7. **Language layer.** Hindi and Malayalam questions are matched with
    Param2-Embedding or translated with IndicTrans2. Numbers, units, LaTeX,
    citation markers and names like BLEU or ResNet-50 are masked before
    translation, so they cannot be mistranslated.
@@ -63,6 +82,8 @@ Details and caveats: [docs/RESULTS.md](docs/RESULTS.md).
 | A2 | What should Patram read when answering? | Running |
 | A3 | Abstention-driven vs fixed search depth | Running |
 | A4 | Hindi and Malayalam questions | Running |
+| A5 | Can it catch a wrong claim about a paper's own figure? One-step vs read-then-judge | Running (70 claim pairs, 42 verified) |
+| A6 | Does Patram re-ranking pick the right figure? | Running (BM25 within paper: 62.3% top-1; GPT-4o in the SPIQA paper: 85.6%) |
 
 Found while building (dev questions only, n=12): with a strict "answer only
 from the evidence" instruction Patram refused 67% of questions even when shown
@@ -76,7 +97,7 @@ together.
 pip install -e ".[dev]"
 python scripts/prepare_spiqa.py   # SPIQA test-A, pinned revision (~450 MB)
 python eval.py                    # every table, from results/ (no GPU)
-pytest                            # 42 unit tests
+pytest                            # 70 unit tests
 ```
 
 GPU steps (Patram cards, answers, Param2-Embedding, IndicTrans2) run in one
@@ -90,6 +111,8 @@ Model and dataset revisions are pinned in code.
 | A1 retrieval | `scripts/eval_retrieval.py` | `results/a1_retrieval.json` |
 | A2, A3 answering | `scripts/eval_answers.py` | `results/answers.jsonl` |
 | A4 language | `scripts/eval_language.py` | `results/a4_language.json` |
+| A5 claim checking | `scripts/eval_claims.py` | `results/a5_claims_test.jsonl` |
+| A6 re-ranking | `scripts/eval_rerank.py` | `results/rerank_test.jsonl` |
 | Prompt choice (dev only) | `scripts/tune_prompt.py` | `results/tune_prompt.jsonl` |
 | Demo | `app.py` | Gradio link |
 
@@ -99,10 +122,31 @@ Model and dataset revisions are pinned in code.
 pramaan/     library: spiqa loader, chunker, Patram wrapper, cards, retrieval,
              answering, metrics, translation, end-to-end pipeline
 scripts/     one script per step above
-annotations/ human-written Hindi and Malayalam questions (evaluation only)
+annotations/ Hindi and Malayalam questions; labels for the A5 claim pairs
 results/     result files the tables are computed from
 docs/        PLAN (milestones), RESULTS (numbers and caveats), KAGGLE (GPU runs)
 ```
+
+## Known limits
+
+- **Cut-off cards.** 82% of chart cards and 80% of diagram cards reach the
+  length cap, so their later data series are not searchable. Answering and
+  claim checks also see the image.
+- **Claim set.** The word-flip rule often changes a location ("lower part of
+  Table 2", "lower arm") instead of a result. All 70 test pairs are labelled
+  in `annotations/a5_twin_check.csv`; 42 are verified, and only 3 of those
+  change a number. The labels were written by an AI assistant from the
+  sentence text, for us to spot-check; A5 is reported on all pairs and on the
+  verified ones.
+- **Read-then-judge covers numbers and comparison words only**, the kinds of
+  error A5 plants. Other claims fall back to the one-step verdict.
+- **Citations name a paper and a figure, not a page**: SPIQA's figure crops
+  carry no page numbers.
+- **Different setups from published results.** SPIQA's models see all of a
+  paper's images at once and are scored by a GPT-4o judge; we report ROUGE-L,
+  which anyone can re-run.
+- **Language results** use machine-translated questions unless marked as
+  human-written, which flatters them.
 
 ## Data rules
 
