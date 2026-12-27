@@ -11,6 +11,8 @@ and every reply is stored in results/answers.jsonl (resumable):
   top1/image+card     A3: only the top-ranked figure, with its image and card
   top6/cards          A3: the top 6 retrieved figures, text only
   probe/other-paper   the top 3 figures from a different paper: the right reply is NOT FOUND
+  rerank1/image+card  A6: the top 5 re-ordered by Patram's yes-score (pramaan/rerank.py),
+                      then the first one, with its image and card
 
 A3 (abstention-driven search) is computed from the stored replies: answer from
 top1/image+card; if Patram replies NOT FOUND, use top3/cards+image1; if that
@@ -33,12 +35,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pramaan import answer, metrics, retrieve, spiqa, textmetrics  # noqa: E402
+from pramaan import answer, metrics, rerank, retrieve, spiqa, textmetrics  # noqa: E402
 from pramaan import cards as cards_mod  # noqa: E402
 from pramaan.checkpoint import Checkpoint  # noqa: E402
 
 VARIANTS = ["oracle/card", "oracle/image", "oracle/image+card",
-            "top3/cards", "top3/cards+image1", "top1/image+card", "top6/cards", "probe/other-paper"]
+            "top3/cards", "top3/cards+image1", "top1/image+card", "top6/cards", "probe/other-paper",
+            "rerank1/image+card"]
 CASCADE = ["top1/image+card", "top3/cards+image1", "top6/cards"]
 
 
@@ -61,7 +64,7 @@ def sample_questions(questions: list[dict], n: int, seed: int) -> list[dict]:
 
 
 def evidence_for(variant: str, q: dict, el: dict, cards: dict, ranked_ids: list[str],
-                 probe_ids: list[str]) -> list[answer.Evidence]:
+                 probe_ids: list[str], reranked_ids: list[str] | None = None) -> list[answer.Evidence]:
     def ev(eid, card=True, image=False):
         return answer.Evidence(eid, el[eid]["caption"], cards_mod.clean_text(cards.get(eid, {}).get("text", "")) if card else "", image)
 
@@ -82,6 +85,8 @@ def evidence_for(variant: str, q: dict, el: dict, cards: dict, ranked_ids: list[
         return [ev(e) for e in ranked_ids[:6]]
     if variant == "probe/other-paper":
         return [ev(e) for e in probe_ids[:3]]
+    if variant == "rerank1/image+card":
+        return [ev((reranked_ids or ranked_ids)[0], image=True)]
     raise ValueError(variant)
 
 
@@ -162,16 +167,27 @@ def main() -> int:
           f"{len(cards)} cards")
     model, processor = patram.load(token=os.environ.get("HF_TOKEN"))
     saver = Checkpoint(args.out.parent, every=5)
+    cache = rerank.Cache(args.out.parent / "rerank_test.jsonl")
+    dev_file = args.out.parent / "a6_rerank_dev.json"
+    method = (json.loads(dev_file.read_text(encoding="utf-8")).get("chosen") if dev_file.exists() else None) or "patram"
+
+    def image_of(e):
+        return Image.open(args.data_dir / e["image_path"]).convert("RGB")
 
     for i, q in enumerate(sample, 1):
         ranked = [ids[j] for j in retrieve.rank(bm25.scores(q["question"]))[:6]]
         other = rng.choice([p for p in papers if p != q["paper_id"]])
         # The probe uses the best matches inside another paper, so its evidence looks relevant.
         probe = [e for e in (ids[j] for j in retrieve.rank(bm25.scores(q["question"]))) if e.startswith(other)][:3]
+        reranked = None
+        if "rerank1/image+card" in variants and (q["question_id"], "rerank1/image+card") not in done:
+            s = rerank.score_candidates(cache, q["question_id"], q["question"], ranked[:5], el, image_of,
+                                        model, processor)
+            reranked = rerank.order(ranked[:5], s, method)
         for v in variants:
             if (q["question_id"], v) in done:
                 continue
-            evidence = evidence_for(v, q, el, cards, ranked, probe)
+            evidence = evidence_for(v, q, el, cards, ranked, probe, reranked)
             images = [Image.open(args.data_dir / el[ev.element_id]["image_path"]).convert("RGB")
                       for ev in evidence if ev.with_image]
             reply = patram.ask(model, processor, answer.build_prompt(q["question"], evidence), images,

@@ -3,6 +3,7 @@
 question (English, Hindi or Malayalam)
   -> English (IndicTrans2, numbers and terms masked)      [if not English]
   -> BM25 over caption + Patram card of every figure/table
+  -> Patram re-ranks the top 5 by looking at each image (A6, pramaan/rerank.py)
   -> abstention-driven answering with Patram:
        top 1 (image + card) -> top 3 (cards + top image) -> top 6 (cards),
        widening only when Patram replies NOT FOUND
@@ -20,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import answer, cards as cards_mod, claimcheck, claims, retrieve, spiqa
+from . import rerank as rerank_mod
 
 CASCADE = [(1, True), (3, True), (6, False)]   # (how many figures, include the top image)
 
@@ -46,7 +48,8 @@ class Check:
 
 class Pramaan:
     def __init__(self, data_dir: Path = Path("data/spiqa"), processed: Path = Path("data/processed"),
-                 cards_path: Path = Path("results/cards.jsonl"), translate_questions: bool = True):
+                 cards_path: Path = Path("results/cards.jsonl"), translate_questions: bool = True,
+                 rerank_k: int = 5, rerank_method: str = "patram"):
         self.data_dir = data_dir
         self.elements = spiqa.read_jsonl(processed / "elements.jsonl")
         self.by_id = {e["element_id"]: e for e in self.elements}
@@ -56,6 +59,7 @@ class Pramaan:
         self.translator = None
         self.translate_questions = translate_questions
         self.model = self.processor = None
+        self.rerank_k, self.rerank_method = rerank_k, rerank_method
 
     def card(self, eid: str) -> str:
         return cards_mod.clean_text(self.cards.get(eid, {}).get("text", ""))
@@ -76,6 +80,24 @@ class Pramaan:
             ids = [e for e in ids if self.by_id[e]["paper_id"] == paper_id]
         return ids[:k]
 
+    def image(self, el: dict):
+        from PIL import Image
+        return Image.open(self.data_dir / el["image_path"]).convert("RGB")
+
+    def rerank(self, text: str, ranked: list[str], kind: str = "question") -> tuple[list[str], float]:
+        """Patram re-orders the first rerank_k figures by its yes-score; the
+        rest keep the search order. A no-op before the model is loaded."""
+        if not self.rerank_k or self.model is None:
+            return ranked, 0.0
+        from . import patram
+        head, scores, seconds = ranked[:self.rerank_k], {}, 0.0
+        for eid in head:
+            el = self.by_id[eid]
+            s = patram.yes_probability(self.model, self.processor,
+                                       rerank_mod.build_prompt(text, el["caption"], kind), [self.image(el)])
+            scores[eid], seconds = s.p_yes, seconds + s.seconds
+        return rerank_mod.order(head, scores, self.rerank_method) + ranked[self.rerank_k:], seconds
+
     def ask(self, question: str, lang: str = "en", paper_id: str | None = None) -> Result:
         from PIL import Image
         from . import patram
@@ -85,6 +107,9 @@ class Pramaan:
             q_en = self.translator.translate([question], lang, "en")[0]
         ranked = self.search(q_en, paper_id=paper_id)
         steps, parsed, evidence = [], None, []
+        ranked, seconds = self.rerank(q_en, ranked)
+        if seconds:
+            steps.append(f"Patram re-ranked the top {min(self.rerank_k, len(ranked))} figures ({seconds:.1f} s)")
         for k, with_image in CASCADE:
             evidence = [answer.Evidence(e, self.by_id[e]["caption"], self.card(e), with_image and i == 0)
                         for i, e in enumerate(ranked[:k])]

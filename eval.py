@@ -9,6 +9,7 @@ What each table needs:
   A2 / A3 answering          results/answers.jsonl                  re-scored here
   A4 language                results/a4_language.json              printed from the GPU run
   A5 claim checking          results/a5_claims_test.jsonl           re-scored here
+  A6 re-ranking              results/rerank_test.jsonl              re-scored here
 A missing file skips its table with a note.
 """
 from __future__ import annotations
@@ -79,6 +80,13 @@ def main() -> int:
         run("scripts/eval_claims.py", "--score-only", "--split", "test", "--out-dir", str(RESULTS))
     else:
         print(f"skipped: {a5.relative_to(ROOT)} not found")
+
+    a6 = RESULTS / "rerank_test.jsonl"
+    section("A6  Patram re-ranks the top 5 figures that search found")
+    if a6.exists():
+        run("scripts/eval_rerank.py", "--split", "test", "--score-only", "--out-dir", str(RESULTS))
+    else:
+        print(f"skipped: {a6.relative_to(ROOT)} not found")
     return 0
 
 
