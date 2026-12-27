@@ -154,6 +154,7 @@ def main() -> int:
 
     if not args.score_only:
         from PIL import Image
+
         from pramaan import patram
 
         todo = sum(1 for q in questions for e in dict.fromkeys(cands[q["question_id"]]["within"] +

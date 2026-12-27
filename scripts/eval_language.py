@@ -31,10 +31,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import importlib.util  # noqa: E402
+
 from pramaan import cards as cards_mod  # noqa: E402
 from pramaan import metrics, retrieve, spiqa, translate  # noqa: E402
-
-import importlib.util  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("eval_answers", Path(__file__).with_name("eval_answers.py"))
 eval_answers = importlib.util.module_from_spec(_spec)

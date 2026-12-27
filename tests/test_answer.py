@@ -34,7 +34,8 @@ def test_text_metrics():
 
 
 def test_cascade_stops_at_first_answer():
-    import importlib.util, pathlib
+    import importlib.util
+    import pathlib
     spec = importlib.util.spec_from_file_location("ea", pathlib.Path("scripts/eval_answers.py"))
     ea = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ea)

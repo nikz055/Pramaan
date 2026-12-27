@@ -29,6 +29,7 @@ def main() -> int:
     args = parser.parse_args()
 
     from PIL import Image
+
     from pramaan import patram
 
     elements = spiqa.read_jsonl(args.processed / "elements.jsonl")

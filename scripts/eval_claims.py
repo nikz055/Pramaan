@@ -133,7 +133,7 @@ def score(rows: list[dict]) -> dict:
         planted = [r for r in rs if r["planted"]]
 
         def det(sel):
-            got = [r["verdict"] == "REFUTED" for r in planted if sel(r)]
+            got = [r["verdict"] == "REFUTED" for r in planted if sel(r)]  # noqa: B023 (called in this iteration)
             return f"{pct(metrics.mean(got))} (n={len(got)})" if got else "-"
         print(f"| {v} | {det(lambda r: r['perturbation'] == 'number')} | "
               f"{det(lambda r: r['perturbation'] == 'direction')} | {det(lambda r: r['kind'] == 'table')} | "
@@ -171,6 +171,7 @@ def main() -> int:
         return 0
 
     from PIL import Image
+
     from pramaan import patram
 
     claim_set = build_or_load(args)

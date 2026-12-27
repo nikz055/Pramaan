@@ -103,7 +103,7 @@ def main() -> int:
             results.append(score_rankings(f"rrf(bm25+{args.dense}) on {rep}", fused, questions, elements))
 
     base = results[0]
-    print(f"\n| Setup | n | R@1 | R@5 (95% CI) | R@10 | MRR | right paper @1 |")
+    print("\n| Setup | n | R@1 | R@5 (95% CI) | R@10 | MRR | right paper @1 |")
     print("|---|---:|---:|---:|---:|---:|---:|")
     for r in results:
         s = r["summary"]

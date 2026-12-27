@@ -1,4 +1,3 @@
-from pathlib import Path
 
 from pramaan.checkpoint import Checkpoint
 

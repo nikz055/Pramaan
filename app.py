@@ -3,6 +3,7 @@
   Ask              a question in English, Hindi or Malayalam -> a cited answer, or "not found"
   Check a claim    one sentence -> SUPPORTED / REFUTED / UNCLEAR, with the figure it was checked on
   Audit a summary  a paragraph (an abstract, a reel script, a post) -> every result claim checked
+  Your own paper   upload a PDF, ask about it -> an answer citing page numbers (demo only, not evaluated)
 
     python app.py            # on a GPU (Kaggle 2xT4), after prepare_spiqa.py and build_cards.py
 
@@ -18,7 +19,7 @@ from pathlib import Path
 import gradio as gr
 from PIL import Image
 
-from pramaan import claims
+from pramaan import claims, uploaded
 from pramaan.pipeline import Pramaan
 
 LANGS = {"English": "en", "हिन्दी (Hindi)": "hi", "മലയാളം (Malayalam)": "ml"}
@@ -95,6 +96,28 @@ def run_audit(paragraph: str, paper: str):
     return head + table, gallery
 
 
+_uploads: dict[str, uploaded.Document] = {}
+
+
+def run_pdf(path: str | None, question: str, language: str):
+    if not path:
+        return "Upload a PDF first.", [], ""
+    if not question.strip():
+        return "Ask a question about the uploaded paper.", [], ""
+    if path not in _uploads:
+        try:
+            _uploads[path] = uploaded.read_pdf(path, name=Path(path).name)
+        except ValueError as exc:
+            return f"Could not read this file: {exc}", [], ""
+    doc = _uploads[path]
+    shown, r, q_en = system.ask_pdf(doc, question, LANGS[language])
+    by_number = {p.number: p for p in doc.pages}
+    pages = ", ".join(str(n) for n in r.pages)
+    text = shown if r.abstained else f"{shown}\n\n**Pages cited:** {pages}"
+    gallery = [(by_number[n].image, f"{doc.name} · page {n}") for n in r.pages]
+    return text, gallery, f"Question in English: {q_en}\n" + "\n".join(r.steps)
+
+
 with gr.Blocks(title="Pramaan") as demo:
     gr.Markdown("# Pramaan\nResearch answers that show their evidence, and claims checked against the "
                 "paper's own figures. Built on BharatGen's Patram 1.5. "
@@ -139,6 +162,24 @@ with gr.Blocks(title="Pramaan") as demo:
         if AUDIT_EXAMPLES:
             gr.Examples(AUDIT_EXAMPLES, [paragraph, audit_paper])
         audit.click(run_audit, [paragraph, audit_paper], [audit_box, audit_figs])
+
+    with gr.Tab("Your own paper"):
+        gr.Markdown("Upload a research paper (PDF, text layer read, first 40 pages). Patram looks at the "
+                    "pages search picks and answers with page numbers. **Demo only: accuracy on uploaded "
+                    "papers has not been measured.**")
+        with gr.Row():
+            pdf = gr.File(label="Paper (PDF)", file_types=[".pdf"], type="filepath", scale=2)
+            with gr.Column(scale=3):
+                pdf_question = gr.Textbox(label="Question")
+                pdf_language = gr.Dropdown(list(LANGS), value="English", label="Language")
+        pdf_ask = gr.Button("Ask", variant="primary")
+        pdf_answer = gr.Markdown()
+        pdf_pages = gr.Gallery(label="Pages cited", height=420)
+        with gr.Accordion("How the answer was found", open=False):
+            pdf_trace = gr.Textbox(lines=5, show_label=False)
+        pdf_outs = [pdf_answer, pdf_pages, pdf_trace]
+        pdf_ask.click(run_pdf, [pdf, pdf_question, pdf_language], pdf_outs)
+        pdf_question.submit(run_pdf, [pdf, pdf_question, pdf_language], pdf_outs)
 
 if __name__ == "__main__":
     demo.launch(share=True)

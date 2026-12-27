@@ -22,7 +22,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import answer, cards as cards_mod, claimcheck, claims, retrieve, spiqa
+from . import answer, claimcheck, claims, retrieve, spiqa
+from . import cards as cards_mod
 from . import rerank as rerank_mod
 
 CASCADE = [(1, True), (3, True), (6, False)]   # (how many figures, include the top image)
@@ -100,8 +101,32 @@ class Pramaan:
             scores[eid], seconds = s.p_yes, seconds + s.seconds
         return rerank_mod.order(head, scores, self.rerank_method) + ranked[self.rerank_k:], seconds
 
+    def ask_pdf(self, doc, question: str, lang: str = "en"):
+        """Answer from an uploaded paper's pages (pramaan/uploaded.py). Demo only, not evaluated.
+        Returns (answer shown to the user, uploaded.PageAnswer, English question)."""
+        from . import patram, uploaded
+
+        q_en = question
+        if lang != "en" and self.translator:
+            q_en = self.translator.translate([question], lang, "en")[0]
+
+        def score(prompt, image):
+            s = patram.yes_probability(self.model, self.processor, prompt, [image])
+            return s.p_yes, s.seconds
+
+        def generate(prompt, images):
+            reply = patram.ask(self.model, self.processor, prompt, images, max_new_tokens=160)
+            return reply.text, reply.seconds
+
+        result = uploaded.ask(doc, q_en, score, generate)
+        shown = result.answer or "Not found in this paper."
+        if lang != "en" and self.translator:
+            shown = self.translator.translate([shown], "en", lang)[0]
+        return shown, result, q_en
+
     def ask(self, question: str, lang: str = "en", paper_id: str | None = None) -> Result:
         from PIL import Image
+
         from . import patram
 
         q_en = question
@@ -146,8 +171,8 @@ class Pramaan:
             spent = [0.0]
 
             def read(prompt: str) -> str:
-                reply = patram.ask(self.model, self.processor, prompt, [image], max_new_tokens=32)
-                spent[0] += reply.seconds
+                reply = patram.ask(self.model, self.processor, prompt, [image], max_new_tokens=32)  # noqa: B023 (called in this iteration)
+                spent[0] += reply.seconds  # noqa: B023
                 return reply.text
 
             verdict = claimcheck.two_step(query, ev, read)[0] if method == "twostep" else None
