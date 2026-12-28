@@ -67,7 +67,11 @@ page. The only page-level path is the demo's PDF upload, which is unmeasured.
   - caption + Patram card BM25, test: R@5 0.868 (0.839-0.896), +13.7 points (CI +10.4 to +17.2);
     tables 0.626 -> 0.892
   - page numbers: 1,111 of 1,115 elements placed; 28 of 30 sampled confirmed, 2 unsure (AI check)
-  - Patram re-ranking, **dev**: within-paper top-1 70.6% -> 81.5%; test pending
+  - caption + card with Param2-Embedding (RRF), test: R@5 0.910 (0.887-0.934)
+  - Patram re-ranking: dev 70.6% -> 81.5%; **test 76.8% -> 79.2%, +2.4 (CI -1.5 to +6.2), not significant**
+  - A5 verified pairs: one-step 60.7% -> read-then-judge 70.2%; detection 40.5 -> 71.4; false alarms 9.5 -> 28.6
+  - A4 (machine-translated questions): R@5 en 0.853, hi 0.853, ml 0.840; masking keeps 89% / 88% verbatim vs 35% / 36%
+  - A2: ROUGE-L 0.29-0.31 for card, image, both (no difference); A3 adaptive answers 99%, refuses other paper 68%
   - A5 test set: 70 claim pairs, 42 verified (twin really wrong *and* the
     figure can settle the claim); labels in `annotations/a5_twin_check.csv`,
     written by an AI assistant from sentence text, to be spot-checked

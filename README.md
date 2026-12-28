@@ -78,12 +78,12 @@ Details and caveats: [docs/RESULTS.md](docs/RESULTS.md).
 | | Question | Status |
 |---|---|---|
 | M1 | Can Patram run on a free GPU? | Yes: Kaggle 2×T4, FP16, median 11 s per figure or table |
-| A1 | What should represent a figure in the index? | **Caption + Patram card: R@5 0.868** (95% CI 0.839-0.896) vs caption only 0.731 (0.695-0.764), +13.7 points (CI +10.4 to +17.2), test, 547 questions. Tables: 0.626 -> 0.892 |
-| A2 | What should Patram read when answering? | Running |
-| A3 | Abstention-driven vs fixed search depth | Running |
-| A4 | Hindi and Malayalam questions | Running |
-| A5 | Can it catch a wrong claim about a paper's own figure? One-step vs read-then-judge | Running (70 claim pairs, 42 verified) |
-| A6 | Does Patram re-ranking pick the right figure? | **Dev:** top-1 within paper 70.6% -> 81.5% (+10.9, CI +1.7 to +20.2), 119 questions; test running |
+| A1 | What should represent a figure in the index? | **Caption + Patram card: R@5 0.868** (95% CI 0.839-0.896) vs caption only 0.731 (0.695-0.764), +13.7 points (CI +10.4 to +17.2), test, 547 questions; **0.910** with Param2-Embedding fused. Tables: 0.626 -> 0.892 |
+| A2 | What should Patram read when answering? | With the right figure, card / image / both score the same (ROUGE-L 0.301 / 0.306 / 0.294, 150 test questions); image + card cites the right figure most (89%) |
+| A3 | Abstention-driven vs fixed search depth | Adaptive (top 1 -> 3 -> 6 on NOT FOUND): answers 99%, cites the right figure 70%, 1.06 Patram calls; refuses another paper's figures 68% |
+| A4 | Hindi and Malayalam questions | R@5 English 0.853, Hindi 0.853, Malayalam 0.840 (150 machine-translated questions); masking keeps 89% / 88% of numbers and terms verbatim instead of 35% / 36% |
+| A5 | Can it catch a wrong claim about a paper's own figure? One-step vs read-then-judge | 42 verified pairs: accuracy 60.7% -> **70.2%**, planted errors caught 40% -> 71%, false alarms 10% -> 29% |
+| A6 | Does Patram re-ranking pick the right figure? | Dev 70.6% -> 81.5%; **test 76.8% -> 79.2%** (+2.4, CI -1.5 to +6.2, not significant) |
 
 Found while building (dev questions only, n=12): with a strict "answer only
 from the evidence" instruction Patram refused 67% of questions even when shown
