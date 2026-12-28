@@ -90,7 +90,7 @@ CHECK_EXAMPLES, AUDIT_EXAMPLES = claim_examples()
 def show(el: dict | None):
     if not el:
         return []
-    return [(Image.open(system.data_dir / el["image_path"]), f"{cite(el)} · {el['caption'][:100]}")]
+    return [(Image.open(system.data_dir / el["image_path"]), f"{cite(el)}: {el['caption'][:100]}")]
 
 
 @guarded
@@ -153,7 +153,7 @@ def run_pdf(path: str | None, question: str, language: str):
     by_number = {p.number: p for p in doc.pages}
     pages = ", ".join(str(n) for n in r.pages)
     text = shown if r.abstained else f"{shown}\n\n**Pages cited:** {pages}"
-    gallery = [(by_number[n].image, f"{doc.name} · page {n}") for n in r.pages]
+    gallery = [(by_number[n].image, f"{doc.name}, page {n}") for n in r.pages]
     return text, gallery, f"Question in English: {q_en}\n" + "\n".join(r.steps)
 
 

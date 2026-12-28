@@ -102,8 +102,8 @@ def load(path) -> dict[str, int | None]:
 
 
 def cite(el: dict) -> str:
-    """'1603.00286v5 · Figure 3 · page 5' (or 'page unknown'), for showing a citation."""
+    """'1603.00286v5, Figure 3, page 5' (or 'page unknown'), for showing a citation."""
     label = label_of(el["element_id"])
     name = f"{label[0].title()} {label[1].upper() if not label[1].isdigit() else label[1]}" if label else el["element_id"]
     page = el.get("page")
-    return f"{el['paper_id']} · {name} · " + (f"page {page}" if page else "page unknown")
+    return f"{el['paper_id']}, {name}, " + (f"page {page}" if page else "page unknown")
