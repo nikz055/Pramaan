@@ -98,7 +98,9 @@ class Translator:
             inputs = tok(batch, truncation=True, padding="longest", return_tensors="pt",
                          return_attention_mask=True).to(self.device)
             with torch.inference_mode():
-                gen = model.generate(**inputs, use_cache=True, min_length=0, max_length=self.max_length,
+                # use_cache=False: IndicTrans2's remote code reads past_key_values[0][0].shape, which is None
+                # under transformers 4.57's cache objects (crashed the 27-28 Dec run). Same output, slower.
+                gen = model.generate(**inputs, use_cache=False, min_length=0, max_length=self.max_length,
                                      num_beams=self.beams, num_return_sequences=1)
             decoded = tok.batch_decode(gen, skip_special_tokens=True, clean_up_tokenization_spaces=True)
             restored = self.ip.postprocess_batch(decoded, lang=LANGS[tgt])
