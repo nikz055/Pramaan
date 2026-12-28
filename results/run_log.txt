@@ -1,0 +1,55 @@
+[17:58:53] start prepare
+[17:58:59] done  prepare
+[17:59:30] start dense-check
+[18:00:54] done  dense-check
+[18:00:55] start cards
+[03:37:40] start prepare
+[03:37:46] done  prepare
+[03:38:17] skip  dense-check (results/check_dense_dev.json already there)
+[03:38:17] start cards
+[08:39:59] start prepare
+[08:40:08] done  prepare
+[08:40:10] skip  dense-check (results/check_dense_dev.json already there)
+[08:40:10] start cards
+[09:32:08] done  cards
+[09:32:11] start rerank-dev
+[09:49:46] done  rerank-dev
+[09:50:13] start answers
+[18:11:38] start prepare
+[18:11:44] done  prepare
+[18:12:16] skip  dense-check (results/check_dense_dev.json already there)
+[18:12:16] start cards
+[18:12:16] done  cards
+[18:12:17] skip  rerank-dev (results/a6_rerank_dev.json already there)
+[18:12:17] start answers
+[19:41:01] done  answers
+[19:41:03] start retrieval
+[19:45:22] done  retrieval
+[19:45:24] start lang-deps
+[19:45:29] done  lang-deps
+[19:45:31] start language
+[19:47:37] FAILED language (exit 1)
+[19:48:09] start claims-dev
+[19:58:03] done  claims-dev
+[19:58:04] start claims
+[20:37:57] done  claims
+[20:38:29] start rerank
+[21:34:58] start prepare
+[21:35:04] done  prepare
+[21:35:07] skip  dense-check (results/check_dense_dev.json already there)
+[21:35:07] start cards
+[21:35:07] done  cards
+[21:35:10] skip  rerank-dev (results/a6_rerank_dev.json already there)
+[21:35:10] start answers
+[21:37:52] done  answers
+[21:37:53] skip  retrieval (results/a1_retrieval.json already there)
+[21:37:53] start lang-deps
+[21:37:58] done  lang-deps
+[21:38:00] start language
+[21:40:30] FAILED language (exit 1)
+[21:40:32] start claims-dev
+[21:41:19] done  claims-dev
+[21:41:20] start claims
+[21:41:54] done  claims
+[21:41:56] start rerank
+[22:05:56] done  rerank
