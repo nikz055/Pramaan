@@ -1,5 +1,8 @@
 # Running on Kaggle
 
+To run only the demo, use the ready-made notebook: [Kaggle](https://www.kaggle.com/code/nikhilrajiv/pramaan-demo-cited-answers-from-research-papers) (Copy & Edit),
+or [notebooks/pramaan_kaggle_demo.ipynb](../notebooks/pramaan_kaggle_demo.ipynb) in this repository.
+
 Patram 1.5 needs about 15.5 GB for its weights. A free Kaggle notebook with
 **GPU T4 x2** gives 2 x 16 GB; the T4 has no native bfloat16, so the model runs
 in float16 split across both GPUs.

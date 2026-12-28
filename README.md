@@ -102,6 +102,10 @@ pytest                            # unit tests
 
 GPU steps (Patram cards, answers, Param2-Embedding, IndicTrans2) run in one
 command on a free Kaggle notebook: see [docs/KAGGLE.md](docs/KAGGLE.md).
+
+To try the demo yourself on a free Kaggle GPU (about 10 minutes), open the
+[Kaggle notebook](https://www.kaggle.com/code/nikhilrajiv/pramaan-demo-cited-answers-from-research-papers), click Copy & Edit and follow its steps. The same
+notebook is in [notebooks/pramaan_kaggle_demo.ipynb](notebooks/pramaan_kaggle_demo.ipynb).
 Model and dataset revisions are pinned in code.
 
 | Step | Script | Output |
