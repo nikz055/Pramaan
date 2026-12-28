@@ -52,7 +52,7 @@ def main() -> int:
 
     step("ask (en)", lambda: ask("Which model has the highest BLEU score on the EN-IT task?"))
     step("ask (not in the papers)", lambda: ask("What is the boiling point of water on Mars in this study?"))
-    step("ask (hi)", lambda: ask("EN-IT कार्य पर किस मॉडल का BLEU स्कोर सबसे अधिक है?", "hi"))
+    step("ask (hi)", lambda: ask("संयुक्त प्रशिक्षण से AP कितना बढ़ता है?", "hi"))
 
     chunks = [json.loads(line) for line in Path("data/processed/chunks.jsonl").open(encoding="utf-8")]
     built = claims.build(claims.mine(system.elements, chunks), 10, seed=1)

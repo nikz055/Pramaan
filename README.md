@@ -136,6 +136,11 @@ paper. No cards are built for uploads. This path has not been evaluated.
 
 ## Known limits
 
+- **Translation can mangle short codes.** IndicTrans2 turned the Hindi for
+  "the EN-IT task" into "EN - ... the IT task"; search then missed the table
+  and Pramaan answered "not found" (it abstained instead of guessing).
+  Hyphenated codes like EN-IT are not in the masked set.
+
 - **Cut-off cards.** 82% of chart cards and 80% of diagram cards reach the
   length cap, so their later data series are not searchable. Answering and
   claim checks also see the image.
