@@ -30,7 +30,7 @@ MARK = {"SUPPORTED": "✅ Supported", "REFUTED": "❌ Refuted", "UNCLEAR": "❔ 
 ASK_EXAMPLES = [
     ["Which model has the highest BLEU score on the EN-IT task?", "English"],
     ["What does the ReOrth layer do?", "English"],
-    ["EN-IT कार्य पर किस मॉडल का BLEU स्कोर सबसे अधिक है?", "हिन्दी (Hindi)"],
+    ["संयुक्त प्रशिक्षण से AP कितना बढ़ता है?", "हिन्दी (Hindi)"],
 ]
 
 system = Pramaan()

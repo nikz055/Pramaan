@@ -111,7 +111,8 @@ bias in claim checks (50% -> 26%) at the cost of more false alarms.
   we find each caption in the arXiv PDF: 1,111 of 1,115 placed, 28 of 30
   sampled placements confirmed by eye (2 unsure), 4 shown as "page unknown".
 - **Machine-translated questions** make the language results look better
-  than real questions would. No question was written by a person.
+  than real questions would. No question was written by a person. In the
+  demo, IndicTrans2 split "EN-IT" in a Hindi question, and Pramaan abstained.
 
 ## 6. Next steps
 
