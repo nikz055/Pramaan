@@ -43,5 +43,5 @@ def test_load_and_cite(tmp_path):
                     '{"element_id": "a-TableII-1.png", "page": null, "method": "not found"}\n', encoding="utf-8")
     got = pages.load(path)
     assert got == {"a-Figure3-1.png": 5, "a-TableII-1.png": None} and pages.load(tmp_path / "none") == {}
-    assert pages.cite({"element_id": "a-Figure3-1.png", "paper_id": "a", "page": 5}) == "a · Figure 3 · page 5"
-    assert pages.cite({"element_id": "a-TableII-1.png", "paper_id": "a", "page": None}) == "a · Table II · page unknown"
+    assert pages.cite({"element_id": "a-Figure3-1.png", "paper_id": "a", "page": 5}) == "a, Figure 3, page 5"
+    assert pages.cite({"element_id": "a-TableII-1.png", "paper_id": "a", "page": None}) == "a, Table II, page unknown"
