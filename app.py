@@ -167,7 +167,7 @@ with gr.Blocks(title="Pramaan") as demo:
             language = gr.Dropdown(list(LANGS), value="English", label="Language", scale=1)
         ask = gr.Button("Ask", variant="primary")
         answer_box = gr.Markdown()
-        evidence = gr.Gallery(label="Evidence (the figure or table the answer cites)", height=360)
+        evidence = gr.Gallery(label="Evidence (the figure or table the answer cites)", height=360, object_fit="contain")
         with gr.Accordion("What Patram read (evidence cards)", open=False):
             cards_box = gr.Markdown()
         with gr.Accordion("How the answer was found", open=False):
@@ -183,7 +183,7 @@ with gr.Blocks(title="Pramaan") as demo:
             paper = gr.Dropdown(PAPERS, value=ANY, label="Paper", scale=1)
         check = gr.Button("Check", variant="primary")
         verdict_box = gr.Markdown()
-        check_fig = gr.Gallery(label="Checked against", height=360)
+        check_fig = gr.Gallery(label="Checked against", height=360, object_fit="contain")
         with gr.Accordion("Figures tried", open=False):
             check_trace = gr.Textbox(lines=3, show_label=False)
         if CHECK_EXAMPLES:
@@ -197,7 +197,7 @@ with gr.Blocks(title="Pramaan") as demo:
             audit_paper = gr.Dropdown(PAPERS, value=ANY, label="Paper", scale=1)
         audit = gr.Button("Audit", variant="primary")
         audit_box = gr.Markdown()
-        audit_figs = gr.Gallery(label="Figures behind the refuted claims", height=300)
+        audit_figs = gr.Gallery(label="Figures behind the refuted claims", height=300, object_fit="contain")
         if AUDIT_EXAMPLES:
             gr.Examples(AUDIT_EXAMPLES, [paragraph, audit_paper])
         audit.click(run_audit, [paragraph, audit_paper], [audit_box, audit_figs])
@@ -213,7 +213,7 @@ with gr.Blocks(title="Pramaan") as demo:
                 pdf_language = gr.Dropdown(list(LANGS), value="English", label="Language")
         pdf_ask = gr.Button("Ask", variant="primary")
         pdf_answer = gr.Markdown()
-        pdf_pages = gr.Gallery(label="Pages cited", height=420)
+        pdf_pages = gr.Gallery(label="Pages cited", height=420, object_fit="contain")
         with gr.Accordion("How the answer was found", open=False):
             pdf_trace = gr.Textbox(lines=5, show_label=False)
         pdf_outs = [pdf_answer, pdf_pages, pdf_trace]
